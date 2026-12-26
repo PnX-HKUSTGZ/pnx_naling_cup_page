@@ -170,8 +170,16 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <select id="sch-swiss-round-select" class="admin-select" style="width:128px;min-height:29px;padding:3px 8px;font-size:12px;">
+              <option value="">自动下一轮</option>
+              <option value="2">瑞士轮 R2</option>
+              <option value="3">瑞士轮 R3</option>
+              <option value="4">瑞士轮 R4</option>
+              <option value="5">瑞士轮 R5</option>
+            </select>
+            <button type="button" id="sch-gen-swiss-btn" class="admin-btn admin-btn--primary admin-btn--sm">按瑞士轮赛制填写下一轮对阵</button>
             <button type="button" id="sch-advance-ko-btn" class="admin-btn admin-btn--gold admin-btn--sm">按瑞士轮前 8 生成/刷新淘汰赛</button>
-            <button type="button" id="sch-create-btn" class="admin-btn admin-btn--primary admin-btn--sm">+ 新建比赛</button>
+            <button type="button" id="sch-create-btn" class="admin-btn admin-btn--sm">+ 新建比赛</button>
           </div>
         </div>
 
@@ -255,6 +263,26 @@
           render(ctx);
         } catch (err) {
           window.AdminApp.toast(`保存失败：${err.message}`, 'error');
+        }
+      });
+
+      container.querySelector('#sch-gen-swiss-btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const roundSel = container.querySelector('#sch-swiss-round-select');
+        const roundNo = roundSel && roundSel.value ? Number(roundSel.value) : undefined;
+        btn.disabled = true;
+        try {
+          const payload = { force: true };
+          if (roundNo) payload.roundNo = roundNo;
+          const res = await api.generateSwissRound(ctx.eventId, payload);
+          const pairCount = Array.isArray(res.pairings) ? res.pairings.length : 0;
+          const byeText = res.byeTeamName || res.byeTeamKey || '无';
+          window.AdminApp.toast(`已按赛制生成瑞士轮 R${res.roundNo}（${pairCount} 场，轮空：${byeText}）`, 'success');
+          render(ctx);
+        } catch (err) {
+          window.AdminApp.toast(`生成瑞士轮失败：${err.message}`, 'error');
+        } finally {
+          btn.disabled = false;
         }
       });
 

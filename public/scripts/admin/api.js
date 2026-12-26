@@ -118,6 +118,7 @@
     saveMatchResult: (id, body) => request(`/api/admin/matches/${id}/result`, { method: 'POST', body }),
     getSwissByes: (eventId) => request(`/api/admin/events/${eventId}/swiss-byes`),
     saveSwissByes: (eventId, byes) => request(`/api/admin/events/${eventId}/swiss-byes`, { method: 'PUT', body: { byes } }),
+    generateSwissRound: (eventId, body = {}) => request(`/api/admin/events/${eventId}/generate-swiss-round`, { method: 'POST', body }),
     advanceKo: (eventId) => request(`/api/admin/events/${eventId}/advance-ko`, { method: 'POST', body: {} }),
 
     // Overrides & Audit

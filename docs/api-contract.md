@@ -326,8 +326,15 @@
 - `PUT /api/admin/events/:eventId/swiss-byes` `{ byes: [{ roundNo: 1, teamId: <dbId or teamKey> }] }`
 - `GET /api/admin/events/:eventId/bracket-config`
 - `PUT /api/admin/events/:eventId/bracket-config`（保存节点标题/顺序/边配置）
+- `POST /api/admin/events/:eventId/generate-swiss-round`
+  - 请求：`{ roundNo?: number, force?: boolean }`（`roundNo` 缺省时取“前序轮次已全部 `official` 的下一轮”）
+  - 行为：依据当前瑞士轮正式积分榜（`points DESC → opponentScore DESC → diff DESC → scoreFor DESC → visionMaxLevel DESC → name ASC`）为目标轮次自动计算轮空与 6 场对阵：
+    - 轮空：从未轮空过的队伍中选取当前排名最低者（若全部轮空过则取最低者），写入 `swiss_round_byes`。
+    - 配对：剩余 12 队按积分/战绩分段回溯配对，优先避免与历史已交手对手重复对阵，并平衡红/蓝方场次；写入 `R{roundNo}-M1..M6` 的 `red_team_id`、`blue_team_id` 及对应 `bracket_node_id`，记录 `audit_log` 并刷新 `version`。
+  - 返回：`200 { ok: true, roundNo, byeTeamId, byeTeamKey, byeTeamName, pairings: [...], version }`
 - `POST /api/admin/events/:eventId/advance-ko`
   - 按当前瑞士轮正式积分榜前 8 名自动填充 `QF1`(1v8), `QF2`(4v5), `QF3`(2v7), `QF4`(3v6) 的红蓝队，并依据已正式完赛的 QF/SF 自动推进胜者到 SF/FIN、败者到 3RD。
+  - 同时：当 `POST /api/admin/matches/:matchId/result` 保存 **KO 赛段** 的 `status === 'finished'` 且 `resultStatus === 'official'` 成绩时，后端自动将该场胜者/败者推进至下游比赛（QF1→SF1 红、QF2→SF1 蓝、QF3→SF2 红、QF4→SF2 蓝、SF1 胜→FIN 红、SF2 胜→FIN 蓝、SF1 败→3RD 红、SF2 败→3RD 蓝）。
   - 返回：`200 { ok: true, updatedMatches: [...], version }`
 
 ### 4.6 覆盖、重算与审计

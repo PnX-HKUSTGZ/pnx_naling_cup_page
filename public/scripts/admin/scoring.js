@@ -267,8 +267,15 @@
           reason: modalBody.querySelector('#sf-reason').value.trim()
         };
 
-        await api.saveMatchResult(match.dbId, payload);
-        window.AdminApp.toast(`已保存 ${match.matchCode} 的比赛结果与统计明细`, 'success');
+        const saveRes = await api.saveMatchResult(match.dbId, payload);
+        if (match.stageCode === 'KO' && payload.status === 'finished' && payload.resultStatus === 'official') {
+          const advText = Array.isArray(saveRes && saveRes.advancedMatches) && saveRes.advancedMatches.length
+            ? `（已推进 ${saveRes.advancedMatches.join(', ')}）`
+            : '';
+          window.AdminApp.toast(`已保存成绩并自动推进淘汰赛下一轮对阵${advText}`, 'success');
+        } else {
+          window.AdminApp.toast(`已保存 ${match.matchCode} 的比赛结果与统计明细`, 'success');
+        }
         window.AdminApp.closeModal();
         if (typeof onSaved === 'function') onSaved();
       } catch (err) {

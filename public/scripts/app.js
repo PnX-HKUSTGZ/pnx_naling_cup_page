@@ -1,17 +1,23 @@
 /* ============================================================================
  * 文件：scripts/app.js
- * 用途：应用总控入口，负责顶部 Season/Zone 下拉菜单、主导航 Tab 与赛段胶囊（适应性训练/瑞士轮/淘汰赛）切换、
- *       窗口 resize/load 调度以及各模块的首次初始化渲染。
- *       跨页队伍高亮、点击队伍锁定、底部队伍浮窗及比赛分析弹窗均已移除（赛程表日期切换栏已恢复）。
- * 启用时机：作为页面底部最后一个脚本加载（第 9 个），加载完毕后立即执行 init()。
+ * 用途：应用总控入口，负责顶部 Season/Zone 下拉菜单（联动后端赛事切换）、
+ *       主导航 Tab 与赛段胶囊切换、首次从后端拉取真实快照、轻量版本号轮询热更新
+ *       以及窗口 resize/load 调度。
+ * 启用时机：作为页面底部最后一个脚本加载，加载完毕后立即执行 init()。
  * ============================================================================ */
 (function () {
   window.ScheduleApp = window.ScheduleApp || {};
-  const { state, bracket, schedule, standings, stats, modals } = window.ScheduleApp;
+  const { api, data, state, bracket, schedule, standings, stats, modals } = window.ScheduleApp;
+
+  const POLL_INTERVAL_MS = 10000;
+  let bootstrapEvents = [];
+  let currentEventId = null;
+  let currentVersion = null;
+  let pollTimer = null;
+  let isSyncing = false;
 
   /**
    * 在下拉选项点击坐标处注入 Material 风格圆形水波纹动画元素，动画结束后自动移除。
-   * 启用时机：用户点击 Season / Zone 下拉列表中的任意选项按钮时调用。
    */
   function spawnRipple(target, event) {
     if (!target) return;
@@ -36,7 +42,6 @@
 
   /**
    * 关闭顶部全部展开的 Season / Zone 下拉选择器并重置无障碍属性。
-   * 启用时机：点击页面空白处、打开另一选择器或按下 Escape 键时调用。
    */
   function closeAllDropdowns(exceptWrap = null) {
     document.querySelectorAll('.scut-select.is-open').forEach(wrap => {
@@ -47,11 +52,20 @@
     });
   }
 
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[ch]));
+  }
+
   /**
    * 绑定顶部 Season / Zone 选择器的展开互斥、箭头旋转、底线动画及选项水波纹回填逻辑。
-   * 启用时机：bindGlobalInteractions() 初始化时分别为 season 与 zone 调用。
    */
-  function bindDropdown(wrapId, btnId, menuId, valId, optClass) {
+  function bindDropdown(wrapId, btnId, menuId, valId, optClass, onSelect) {
     const wrap = document.getElementById(wrapId);
     const btn = document.getElementById(btnId);
     const menu = document.getElementById(menuId);
@@ -66,29 +80,167 @@
       btn.setAttribute('aria-expanded', String(willOpen));
     });
 
-    menu.querySelectorAll(optClass).forEach(opt => {
-      opt.addEventListener('click', (e) => {
-        e.stopPropagation();
-        spawnRipple(opt, e);
-        menu.querySelectorAll(optClass).forEach(item => {
-          const active = item === opt;
-          item.classList.toggle('is-selected', active);
-          item.setAttribute('aria-selected', String(active));
-        });
-        if (val) val.textContent = opt.textContent.trim();
-        // 短暂延迟后平滑收起，确保用户能完整看到点击水波纹反馈
-        setTimeout(() => {
-          wrap.classList.remove('is-open');
-          btn.setAttribute('aria-expanded', 'false');
-        }, 140);
+    menu.addEventListener('click', (e) => {
+      const opt = e.target.closest(optClass);
+      if (!opt) return;
+      e.stopPropagation();
+      spawnRipple(opt, e);
+      menu.querySelectorAll(optClass).forEach(item => {
+        const active = item === opt;
+        item.classList.toggle('is-selected', active);
+        item.setAttribute('aria-selected', String(active));
       });
+      const text = opt.textContent.trim();
+      if (val) val.textContent = text;
+      setTimeout(() => {
+        wrap.classList.remove('is-open');
+        btn.setAttribute('aria-expanded', 'false');
+      }, 140);
+      if (typeof onSelect === 'function') onSelect(opt);
+    });
+  }
+
+  function renderEventSelectors() {
+    if (!bootstrapEvents.length) return;
+    const activeEvent = bootstrapEvents.find(ev => Number(ev.id) === Number(currentEventId)) || bootstrapEvents[0];
+    currentEventId = activeEvent.id;
+
+    const seasons = [...new Set(bootstrapEvents.map(ev => String(ev.season || '2027')))];
+    const seasonMenu = document.getElementById('season-menu');
+    const seasonVal = document.getElementById('season-value');
+    if (seasonVal) seasonVal.textContent = String(activeEvent.season || '2027');
+    if (seasonMenu) {
+      seasonMenu.innerHTML = seasons.map(season => {
+        const selected = String(activeEvent.season) === season;
+        return `
+          <button type="button"
+                  data-season="${escapeHtml(season)}"
+                  role="option"
+                  aria-selected="${selected}"
+                  class="season-opt scut-select-option${selected ? ' is-selected' : ''}">
+            <span class="scut-option-overlay" aria-hidden="true"></span>
+            <span class="relative z-[1]">${escapeHtml(season)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    const zoneEvents = bootstrapEvents.filter(ev => String(ev.season) === String(activeEvent.season));
+    const zoneMenu = document.getElementById('zone-menu');
+    const zoneVal = document.getElementById('zone-value');
+    if (zoneVal) zoneVal.textContent = String(activeEvent.zone || activeEvent.name || '校内赛');
+    if (zoneMenu) {
+      zoneMenu.innerHTML = zoneEvents.map(ev => {
+        const selected = Number(ev.id) === Number(activeEvent.id);
+        return `
+          <button type="button"
+                  data-zone="${escapeHtml(ev.zone || ev.name)}"
+                  data-event-id="${escapeHtml(ev.id)}"
+                  role="option"
+                  aria-selected="${selected}"
+                  class="zone-opt scut-select-option${selected ? ' is-selected' : ''}">
+            <span class="scut-option-overlay" aria-hidden="true"></span>
+            <span class="relative z-[1]">${escapeHtml(ev.zone || ev.name)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    if (activeEvent.name) {
+      document.title = `${activeEvent.name} · 赛程系统`;
+    }
+  }
+
+  /**
+   * 静默重绘 4 个视图，同时保留当前 Tab、赛段、日期、画布平移缩放和滚动位置。
+   */
+  function rerenderAllViews(options = {}) {
+    const preserveScroll = options.preserveScroll !== false;
+    const scheduleScroller = document.getElementById('schedule-scroll-area');
+    const standingsScroller = document.querySelector('#panel-standings .standings-table-scroll');
+    const statsScroller = document.querySelector('#stats-table-host .stats-table-scroll');
+
+    const scheduleTop = preserveScroll && scheduleScroller ? scheduleScroller.scrollTop : 0;
+    const standingsTop = preserveScroll && standingsScroller ? standingsScroller.scrollTop : 0;
+    const statsTop = preserveScroll && statsScroller ? statsScroller.scrollTop : 0;
+    const statsLeft = preserveScroll && statsScroller ? statsScroller.scrollLeft : 0;
+
+    // 如果当前 activeDateKey 不在新数据的日期列表里，安全回退到首个日期
+    if (Array.isArray(data.SCHEDULE_DATES) && data.SCHEDULE_DATES.length > 0) {
+      if (!data.SCHEDULE_DATES.some(d => d.key === state.activeDateKey)) {
+        state.activeDateKey = data.SCHEDULE_DATES[0].key;
+      }
+    }
+
+    bracket.renderBracket();
+    schedule.renderDateSwitcher();
+    schedule.renderSchedule();
+    standings.renderStandings();
+    stats.renderStats();
+
+    if (preserveScroll) {
+      if (scheduleScroller) scheduleScroller.scrollTop = scheduleTop;
+      if (standingsScroller) standingsScroller.scrollTop = standingsTop;
+      if (statsScroller) {
+        statsScroller.scrollTop = statsTop;
+        statsScroller.scrollLeft = statsLeft;
+      }
+      bracket.updateBracketTransform();
+    } else if (state.activeTab === 'bracket') {
+      requestAnimationFrame(() => bracket.fitBracketToViewport());
+    }
+
+    schedule.syncScheduleScrollbar();
+    stats.syncStatsScrollState();
+  }
+
+  async function loadEventSnapshot(eventId, options = {}) {
+    if (!api || !eventId) return false;
+    try {
+      const snapshot = await api.fetchSnapshot(eventId);
+      if (typeof data.hydrateFromSnapshot === 'function') {
+        data.hydrateFromSnapshot(snapshot);
+      }
+      currentEventId = eventId;
+      currentVersion = snapshot.version || null;
+      rerenderAllViews({ preserveScroll: options.preserveScroll !== false });
+      return true;
+    } catch (err) {
+      console.warn('[PnX] 拉取赛事快照失败，保留当前视图数据：', err.message || err);
+      return false;
+    }
+  }
+
+  async function syncLatestIfChanged() {
+    if (!api || isSyncing || !currentEventId) return;
+    if (document.hidden) return;
+    isSyncing = true;
+    try {
+      const boot = await api.fetchBootstrap(currentEventId);
+      if (boot && Array.isArray(boot.events) && boot.events.length) {
+        bootstrapEvents = boot.events;
+        const matched = bootstrapEvents.find(ev => Number(ev.id) === Number(currentEventId));
+        if (matched && matched.dataVersion && matched.dataVersion !== currentVersion) {
+          await loadEventSnapshot(currentEventId, { preserveScroll: true });
+        }
+      }
+    } catch (_) {
+      // 网络波动时静默跳过，下个轮询周期重试
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  function startPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(syncLatestIfChanged, POLL_INTERVAL_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncLatestIfChanged();
     });
   }
 
   /**
-   * 切换主视图面板，同步更新导航高亮、背景深度模糊类（view-data-blur）、
-   * 赛段胶囊显隐，并在切入树状赛程表/赛程表后触发自适应布局或滚动条同步。
-   * 启用时机：点击顶部 #main-tabs 或在其他视图点击赛段胶囊时调用。
+   * 切换主视图面板，同步更新导航高亮、背景深度模糊类（view-data-blur）、赛段胶囊显隐。
    */
   function switchTab(tabName) {
     state.activeTab = tabName;
@@ -110,14 +262,26 @@
     }
   }
 
-  /**
-   * 绑定所有跨模块全局交互事件（Season/Zone 下拉菜单、主导航、赛段胶囊、窗口 resize / load）。
-   * 原赛程行点击打开比赛分析弹窗的全局委托已随弹窗一起移除。
-   * 启用时机：init() 初始化阶段执行一次。
-   */
   function bindGlobalInteractions() {
-    bindDropdown('season-dropdown-wrap', 'season-btn', 'season-menu', 'season-value', '.season-opt');
-    bindDropdown('zone-dropdown-wrap', 'zone-btn', 'zone-menu', 'zone-value', '.zone-opt');
+    bindDropdown('season-dropdown-wrap', 'season-btn', 'season-menu', 'season-value', '.season-opt', (opt) => {
+      const season = opt.dataset.season;
+      const candidate = bootstrapEvents.find(ev => String(ev.season) === String(season));
+      if (candidate && Number(candidate.id) !== Number(currentEventId)) {
+        currentEventId = candidate.id;
+        renderEventSelectors();
+        loadEventSnapshot(currentEventId, { preserveScroll: false });
+      }
+    });
+
+    bindDropdown('zone-dropdown-wrap', 'zone-btn', 'zone-menu', 'zone-value', '.zone-opt', (opt) => {
+      const evId = opt.dataset.eventId ? Number(opt.dataset.eventId) : null;
+      if (evId && evId !== Number(currentEventId)) {
+        currentEventId = evId;
+        renderEventSelectors();
+        loadEventSnapshot(currentEventId, { preserveScroll: false });
+      }
+    });
+
     document.addEventListener('click', () => closeAllDropdowns());
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeAllDropdowns();
@@ -129,8 +293,6 @@
       switchTab(btn.dataset.tab);
     });
 
-    // 赛段胶囊（适应性训练 / 瑞士轮 / 淘汰赛阶段）统一走 data-stage → state.activeStage → renderBracket()，
-    // 新增的 TRAINING 与既有赛段复用同一套切换、清理高亮与自适应画布逻辑。
     document.getElementById('stage-pills').addEventListener('click', (e) => {
       const btn = e.target.closest('.stage-pill[data-stage]');
       if (!btn) return;
@@ -149,10 +311,6 @@
       requestAnimationFrame(() => bracket.fitBracketToViewport());
     });
 
-    // 原赛程表行点击委托（调用 modals.openMatchModal 打开比赛分析弹窗）已删除；
-    // 启用时机：不再启用，点击赛程表行及其中的队伍卡片不会触发任何二级弹窗。
-
-    // 统一分发窗口 resize 事件至当前激活视图，降低子模块间耦合
     window.addEventListener('resize', () => {
       if (state.activeTab === 'bracket') {
         bracket.fitBracketToViewport();
@@ -163,7 +321,6 @@
       }
     });
 
-    // 资源加载完毕后二次校准树状流程图尺寸或赛程表自定义滚动条
     window.addEventListener('load', () => {
       if (state.activeTab === 'bracket') {
         bracket.renderBracket();
@@ -175,11 +332,7 @@
     });
   }
 
-  /**
-   * 执行页面全部模块初始化渲染与事件绑定。
-   * 启用时机：app.js 脚本加载完成时立即调用。
-   */
-  function init() {
+  async function init() {
     bracket.renderBracket();
     schedule.renderDateSwitcher();
     schedule.renderSchedule();
@@ -192,12 +345,29 @@
     modals.bindModals();
     bindGlobalInteractions();
     requestAnimationFrame(() => bracket.fitBracketToViewport());
+
+    if (api) {
+      try {
+        const boot = await api.fetchBootstrap();
+        if (boot && Array.isArray(boot.events) && boot.events.length) {
+          bootstrapEvents = boot.events;
+          currentEventId = boot.defaultEventId || boot.events[0].id;
+          renderEventSelectors();
+          await loadEventSnapshot(currentEventId, { preserveScroll: false });
+          startPolling();
+        }
+      } catch (err) {
+        console.warn('[PnX] 无法连接后端 bootstrap 接口，当前以本地兜底数据渲染：', err.message || err);
+      }
+    }
   }
 
   window.ScheduleApp.controller = {
     bindDropdown,
     switchTab,
     bindGlobalInteractions,
+    loadEventSnapshot,
+    syncLatestIfChanged,
     init
   };
 

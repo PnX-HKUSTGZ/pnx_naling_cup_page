@@ -263,8 +263,8 @@
                 <th scope="col" class="standings-th standings-th--center standings-sortable" data-sort="w" aria-sort="none" title="点击按胜场排序">
                   <span>胜/负/空</span><span class="standings-sort-indicator" data-for="w" aria-hidden="true">↕</span>
                 </th>
-                <th scope="col" class="standings-th standings-th--center standings-sortable" data-sort="diff" aria-sort="none" title="点击按对手分排序">
-                  <span>对手分</span><span class="standings-sort-indicator" data-for="diff" aria-hidden="true">↕</span>
+                <th scope="col" class="standings-th standings-th--center standings-sortable" data-sort="opponentScore" aria-sort="none" title="点击按对手分（Buchholz）排序">
+                  <span>对手分</span><span class="standings-sort-indicator" data-for="opponentScore" aria-hidden="true">↕</span>
                 </th>
                 <th scope="col" class="standings-th standings-th--center standings-sortable is-sorted" data-sort="points" aria-sort="descending" title="点击按积分排序">
                   <span>积分</span><span class="standings-sort-indicator" data-for="points" aria-hidden="true">↓</span>
@@ -365,8 +365,10 @@
     </div>
   </div>
 
-  <!-- 模块化脚本按依赖顺序加载（挂载到 window.ScheduleApp，禁用 ES Module 以兼容 file:// 双击打开） -->
-  <!-- 1. 静态数据与派生战绩/积分/拓扑/指标配置；启用时机：最先加载，供所有业务模块只读消费。 -->
+  <!-- 模块化脚本按依赖顺序加载（挂载到 window.ScheduleApp） -->
+  <!-- 0. 公开前台 API 客户端；启用时机：最先加载，供 data.js/app.js 拉取真实数据。 -->
+  <script src="./scripts/api.js"></script>
+  <!-- 1. 静态数据兜底与实时快照注水接口；启用时机：依赖之前建立，由所有业务模块只读消费。 -->
   <script src="./scripts/data.js"></script>
   <!-- 2. 全局交互状态与画布变换状态；启用时机：依赖之前建立，由所有模块共享读写。 -->
   <script src="./scripts/state.js"></script>

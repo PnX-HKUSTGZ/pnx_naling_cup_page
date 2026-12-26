@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>管理后台 · 2027 纳灵杯赛程系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- 复用公开前台视觉体系样式 -->
+  <link rel="stylesheet" href="/styles/base.css" />
+  <link rel="stylesheet" href="/styles/layout.css" />
+  <link rel="stylesheet" href="/styles/team-card.css" />
+  <link rel="stylesheet" href="/styles/standings.css" />
+  <link rel="stylesheet" href="/styles/stats.css" />
+  <link rel="stylesheet" href="/styles/boards.css" />
+  <!-- 管理后台专属样式 -->
+  <link rel="stylesheet" href="/styles/admin.css" />
+</head>
+<body class="min-h-screen flex flex-col view-data-blur admin-body">
+
+  <!-- 背景层：与公开前台共享同一赛事氛围大图与毛玻璃压暗 -->
+  <div class="arena-bg-layer" aria-hidden="true">
+    <img src="/assets/PNX University Robotics Championship.png" alt="" onerror="this.style.display='none';" />
+  </div>
+  <div class="arena-bg-vignette" aria-hidden="true"></div>
+
+  <!-- 顶部通栏悬浮毛玻璃导航 -->
+  <header class="scut-header-glass fixed top-0 left-0 right-0 z-40 w-full">
+    <div class="w-full h-[55px] flex items-center justify-between gap-2">
+      <!-- 左侧赛事切换与后台标识 -->
+      <div class="flex items-stretch h-full min-w-0">
+        <div class="scut-select w-[210px] sm:w-[250px] shrink-0" id="admin-event-wrap">
+          <button type="button"
+                  id="admin-event-btn"
+                  class="scut-select-field"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="admin-event-menu">
+            <span class="scut-select-overlay" aria-hidden="true"></span>
+            <span class="relative z-[1] flex flex-col justify-center min-w-0">
+              <span class="scut-select-label">Admin · Event</span>
+              <span id="admin-event-value" class="scut-select-value truncate">加载中...</span>
+            </span>
+            <svg class="scut-select-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+            <span class="scut-select-outline" aria-hidden="true"></span>
+          </button>
+          <div id="admin-event-menu" class="scut-select-menu" role="listbox" aria-label="选择管理赛事"></div>
+        </div>
+      </div>
+
+      <!-- 中右侧后台导航标签 -->
+      <nav id="admin-tabs" class="flex items-center gap-0.5 sm:gap-1 h-full px-2 sm:px-3 overflow-x-auto no-scrollbar" aria-label="后台导航">
+        <button data-tab="dashboard" class="nav-tab is-active h-full px-2.5 sm:px-3.5 text-xs sm:text-sm rounded-t-md">工作台</button>
+        <button data-tab="scoring" class="nav-tab h-full px-2.5 sm:px-3.5 text-xs sm:text-sm rounded-t-md">比赛录分</button>
+        <button data-tab="schedule" class="nav-tab h-full px-2.5 sm:px-3.5 text-xs sm:text-sm rounded-t-md">赛程拓扑</button>
+        <button data-tab="teams" class="nav-tab h-full px-2.5 sm:px-3.5 text-xs sm:text-sm rounded-t-md">队伍队徽</button>
+        <button data-tab="rules" class="nav-tab h-full px-2.5 sm:px-3.5 text-xs sm:text-sm rounded-t-md">规则等级</button>
+        <button data-tab="audit" class="nav-tab h-full px-2.5 sm:px-3.5 text-xs sm:text-sm rounded-t-md">覆盖与审计</button>
+      </nav>
+
+      <!-- 最右侧快捷操作 -->
+      <div class="hidden md:flex items-center gap-2 pr-4 shrink-0">
+        <a href="/" class="admin-top-btn" title="打开公开前台">前台展示 ↗</a>
+        <div id="admin-user-chip" class="admin-user-chip hidden">
+          <span id="admin-user-name">admin</span>
+          <button type="button" id="admin-pwd-btn" class="admin-chip-action" title="修改密码">改密</button>
+          <button type="button" id="admin-logout-btn" class="admin-chip-action is-danger" title="退出登录">退出</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 默认密码安全提醒条 -->
+  <div id="default-pwd-banner" class="admin-pwd-banner hidden" role="alert">
+    <div class="admin-pwd-banner-inner">
+      <span class="admin-banner-dot" aria-hidden="true"></span>
+      <span>当前账号仍在使用默认管理员密码，建议立即修改以确保赛事数据安全。</span>
+      <button type="button" id="banner-change-pwd-btn" class="admin-btn admin-btn--gold admin-btn--sm">立即修改密码</button>
+      <button type="button" id="banner-dismiss-pwd-btn" class="admin-banner-close" aria-label="暂不提醒">×</button>
+    </div>
+  </div>
+
+  <!-- 主内容区 -->
+  <main id="admin-main" class="admin-main flex-1 w-full">
+    <section id="admin-panel-dashboard" class="admin-panel is-active"></section>
+    <section id="admin-panel-scoring" class="admin-panel"></section>
+    <section id="admin-panel-schedule" class="admin-panel"></section>
+    <section id="admin-panel-teams" class="admin-panel"></section>
+    <section id="admin-panel-rules" class="admin-panel"></section>
+    <section id="admin-panel-audit" class="admin-panel"></section>
+  </main>
+
+  <!-- 左下角水印 -->
+  <div class="pnx-watermark" aria-label="香港科技大学（广州）PnX 队徽">
+    <svg viewBox="0 0 180 180" class="w-12 h-12 sm:w-14 sm:h-14" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="90" cy="90" r="64" stroke="#d1d5db" stroke-width="11" stroke-dasharray="13 10.6" />
+      <circle cx="90" cy="90" r="57" stroke="#e5e7eb" stroke-width="2.5" />
+      <circle cx="90" cy="90" r="51" stroke="#e5e7eb" stroke-width="1.4" opacity="0.88" />
+      <g fill="#e5e7eb">
+        <path d="M51 54H83C98 54 106 64 106 76C106 88 97 97 82 97H67V124H51V54Z" />
+        <path d="M51 60C66 60 80 65 89 75C76 74 66 79 58 91L51 98V60Z" fill="#0f192d" />
+        <path d="M68 68L80 73L72 75L68 68Z" fill="#0f192d" />
+        <path d="M68 98H79V124H68V98ZM79 98L93 124H82L68 98H79ZM84 98H95V124H84V98Z" opacity="0.94" />
+        <path d="M97 54H113L138 124H122L97 54Z" />
+        <path d="M122 54H138L113 124H97L122 54Z" />
+      </g>
+      <path d="M58 124V104L62 99V91L73 91" stroke="#0f192d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="73" cy="91" r="2" fill="#0f192d" />
+      <circle cx="62" cy="100" r="1.8" fill="#0f192d" />
+    </svg>
+    <span class="mt-0.5 text-[10px] font-bold tracking-wide text-[#e5e7eb] whitespace-nowrap">PnX 管理控制台</span>
+  </div>
+
+  <!-- 登录遮罩与弹窗 -->
+  <div id="login-modal" class="fixed inset-0 z-[70] hidden items-center justify-center p-4 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="login-title">
+    <div class="scut-modal-glass admin-login-card rounded-2xl w-full max-w-md overflow-hidden">
+      <div class="px-6 py-5 border-b border-white/10 bg-white/[0.03]">
+        <div class="stats-heading-line">
+          <span class="stats-heading-accent" aria-hidden="true"></span>
+          <h1 id="login-title" class="text-lg font-bold text-white m-0">PnX 赛程管理后台</h1>
+        </div>
+        <p class="text-xs text-[#9bb2cd] mt-1.5">请输入管理员账号与密码以管理赛程、比分、关键数据与队徽</p>
+      </div>
+      <form id="login-form" class="p-6 space-y-4">
+        <div>
+          <label class="admin-label" for="login-username">管理员账号</label>
+          <input id="login-username" name="username" type="text" class="admin-input" autocomplete="username" placeholder="admin" required />
+        </div>
+        <div>
+          <label class="admin-label" for="login-password">登录密码</label>
+          <input id="login-password" name="password" type="password" class="admin-input" autocomplete="current-password" placeholder="请输入密码" required />
+        </div>
+        <div id="login-error" class="admin-form-error hidden"></div>
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <a href="/" class="text-xs text-[#9bb2cd] hover:text-white transition-colors">← 返回公开赛程页</a>
+          <button type="submit" id="login-submit-btn" class="admin-btn admin-btn--primary px-6">登录控制台</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 通用业务弹窗（录分 / 编辑队伍 / 新建比赛 / 修改密码 / 覆盖） -->
+  <div id="admin-modal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+    <div id="admin-modal-card" class="scut-modal-glass rounded-2xl w-full max-w-4xl overflow-hidden text-[#f1f5f9]">
+      <div class="px-5 py-3.5 bg-white/[0.04] border-b border-white/10 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="stats-heading-accent" aria-hidden="true"></span>
+          <h3 id="admin-modal-title" class="text-sm sm:text-base font-bold text-white truncate">操作</h3>
+          <span id="admin-modal-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-semibold"></span>
+        </div>
+        <button type="button" id="admin-modal-close" class="w-8 h-8 rounded-lg text-[#cbd5e1] hover:text-white hover:bg-white/10 flex items-center justify-center text-xl leading-none" aria-label="关闭">×</button>
+      </div>
+      <div id="admin-modal-body" class="p-5 max-h-[80vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- 全局轻提示 -->
+  <div id="admin-toast-container" class="admin-toast-container" aria-live="polite"></div>
+
+  <!-- 复用队徽渲染接口 -->
+  <script src="/scripts/team-card.js"></script>
+  <!-- 后台模块化脚本 -->
+  <script src="/scripts/admin/api.js"></script>
+  <script src="/scripts/admin/dashboard.js"></script>
+  <script src="/scripts/admin/scoring.js"></script>
+  <script src="/scripts/admin/schedule.js"></script>
+  <script src="/scripts/admin/teams.js"></script>
+  <script src="/scripts/admin/rules.js"></script>
+  <script src="/scripts/admin/audit.js"></script>
+  <script src="/scripts/admin/app.js"></script>
+</body>
+</html>

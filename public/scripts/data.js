@@ -616,7 +616,84 @@
     t13: { maxSingleScore: 2045, avgScore: 1108.3, visionMaxLevel: 3, visionAvgLevel: 2.3, maxSimple: 520, maxPeg: 430, maxStep: 395, maxVision: 700, avgSimple: 303.8, avgPeg: 238.1, avgStep: 218.7, avgVision: 347.7, golfAvg: 2.2, sandbagAvg: 1.4, energyAvg: 0.8, golfMax: 4, sandbagMax: 3, energyMax: 2 }
   };
 
+  function hydrateFromSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    const target = window.ScheduleApp.data;
+    if (!target) return false;
+
+    if (snapshot.event) target.event = snapshot.event;
+    if (snapshot.version !== undefined) target.version = snapshot.version;
+    if (snapshot.calculatedAt) target.calculatedAt = snapshot.calculatedAt;
+
+    if (Array.isArray(snapshot.SCHEDULE_DATES)) {
+      target.SCHEDULE_DATES = snapshot.SCHEDULE_DATES;
+    }
+
+    if (Array.isArray(snapshot.TEAMS)) {
+      const normalizedTeams = snapshot.TEAMS.map(t => ({
+        ...t,
+        logo: typeof t.logo === 'string' ? t.logo : (typeof t.logoUrl === 'string' ? t.logoUrl : ''),
+        w: Number(t.w ?? 0),
+        d: Number(t.d ?? 0),
+        l: Number(t.l ?? 0),
+        bye: Number(t.bye ?? 0),
+        diff: Number(t.diff ?? 0),
+        opponentScore: Number(t.opponentScore ?? 0),
+        scoreFor: Number(t.scoreFor ?? 0),
+        scoreAgainst: Number(t.scoreAgainst ?? 0),
+        points: Number(t.points ?? 0),
+        seed: Number(t.seed ?? 99),
+        visionMaxLevel: Number(t.visionMaxLevel ?? 0),
+        totalDamage: Number(t.totalDamage ?? 0),
+        kills: Number(t.kills ?? 0),
+        totalEcon: Number(t.totalEcon ?? 0),
+        avgScore: t.avgScore === null || t.avgScore === undefined ? 0 : Number(t.avgScore)
+      }));
+      target.BASE_TEAMS = normalizedTeams;
+      target.TEAMS = normalizedTeams;
+      target.teamMap = Object.fromEntries(normalizedTeams.map(t => [t.id, t]));
+      target.seededIds = [...normalizedTeams]
+        .sort((a, b) => a.seed - b.seed)
+        .map(t => t.id);
+    }
+
+    if (Array.isArray(snapshot.MATCHES)) {
+      target.MATCHES = snapshot.MATCHES;
+      target.TRAINING_MATCHES = snapshot.MATCHES.filter(m => m.stageCode === 'TRAINING' || m.date === '12-27');
+      target.SWISS_MATCHES = snapshot.MATCHES.filter(m => m.stageCode === 'SWISS' || m.date === '12-28');
+      target.KO_MATCHES = snapshot.MATCHES.filter(m => m.stageCode === 'KO' || m.date === '12-29');
+    }
+
+    if (Array.isArray(snapshot.TRAINING_FLOW_COLS)) {
+      target.TRAINING_FLOW_COLS = snapshot.TRAINING_FLOW_COLS;
+    }
+    if (Array.isArray(snapshot.TRAINING_FLOW_EDGES)) {
+      target.TRAINING_FLOW_EDGES = snapshot.TRAINING_FLOW_EDGES;
+    }
+    if (Array.isArray(snapshot.SWISS_FLOW_COLS)) {
+      target.SWISS_FLOW_COLS = snapshot.SWISS_FLOW_COLS;
+    }
+    if (Array.isArray(snapshot.SWISS_FLOW_EDGES)) {
+      target.SWISS_FLOW_EDGES = snapshot.SWISS_FLOW_EDGES;
+    }
+    if (snapshot.KO_FLOW_LAYOUT && typeof snapshot.KO_FLOW_LAYOUT === 'object') {
+      target.KO_FLOW_LAYOUT = snapshot.KO_FLOW_LAYOUT;
+      target.KO_FLOW_EDGES = snapshot.KO_FLOW_LAYOUT.edges || [];
+    }
+    if (Array.isArray(snapshot.STATS_GROUPS)) {
+      target.STATS_GROUPS = snapshot.STATS_GROUPS;
+    }
+    if (snapshot.TEAM_STATS && typeof snapshot.TEAM_STATS === 'object') {
+      target.TEAM_STATS = snapshot.TEAM_STATS;
+    }
+
+    return true;
+  }
+
   window.ScheduleApp.data = {
+    event: null,
+    version: null,
+    calculatedAt: null,
     BASE_TEAMS,
     SCHEDULE_DATES,
     SWISS_ROUNDS_RAW,
@@ -636,6 +713,7 @@
     KO_FLOW_COLS,
     KO_FLOW_EDGES,
     STATS_GROUPS,
-    TEAM_STATS
+    TEAM_STATS,
+    hydrateFromSnapshot
   };
 })();

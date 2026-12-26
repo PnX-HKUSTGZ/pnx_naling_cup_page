@@ -43,20 +43,20 @@
           <div class="text-lg font-extrabold font-mono text-white mt-0.5">${t.w}/${t.l}/${t.bye}</div>
         </div>
         <div class="p-2.5 rounded-lg bg-white/[0.04] border border-white/10">
+          <div class="text-[11px] text-[#94a3b8]">对手分</div>
+          <div class="text-lg font-extrabold font-mono text-[#60a5fa] mt-0.5">${t.opponentScore ?? 0}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-white/[0.04] border border-white/10">
           <div class="text-[11px] text-[#94a3b8]">净胜分</div>
-          <div class="text-lg font-extrabold font-mono mt-0.5 ${t.diff >= 0 ? 'text-[#4ade80]' : 'text-[#f87171]'}">${t.diff > 0 ? '+' + t.diff : t.diff}</div>
+          <div class="text-base font-bold font-mono mt-0.5 ${(t.diff ?? 0) >= 0 ? 'text-[#4ade80]' : 'text-[#f87171]'}">${(t.diff ?? 0) > 0 ? '+' + t.diff : (t.diff ?? 0)}</div>
         </div>
         <div class="p-2.5 rounded-lg bg-white/[0.04] border border-white/10">
-          <div class="text-[11px] text-[#94a3b8]">总伤害</div>
-          <div class="text-base font-bold font-mono text-white mt-0.5">${t.totalDamage.toLocaleString()}</div>
+          <div class="text-[11px] text-[#94a3b8]">得 / 失分</div>
+          <div class="text-base font-bold font-mono text-white mt-0.5">${t.scoreFor ?? 0} / ${t.scoreAgainst ?? 0}</div>
         </div>
         <div class="p-2.5 rounded-lg bg-white/[0.04] border border-white/10">
-          <div class="text-[11px] text-[#94a3b8]">击杀数</div>
-          <div class="text-base font-bold font-mono text-white mt-0.5">${t.kills}</div>
-        </div>
-        <div class="p-2.5 rounded-lg bg-white/[0.04] border border-white/10">
-          <div class="text-[11px] text-[#94a3b8]">总经济</div>
-          <div class="text-base font-bold font-mono text-white mt-0.5">${t.totalEcon.toLocaleString()}</div>
+          <div class="text-[11px] text-[#94a3b8]">视觉最高等级</div>
+          <div class="text-base font-bold font-mono text-white mt-0.5">${t.visionMaxLevel ?? 0}</div>
         </div>
       </div>
 

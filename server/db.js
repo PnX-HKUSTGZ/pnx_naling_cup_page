@@ -5,7 +5,8 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..');
 const dataDir = path.join(root, 'data');
 fs.mkdirSync(dataDir, { recursive: true });
-export const db = new DatabaseSync(path.join(dataDir, 'competition.db'));
+const dbFile = process.env.DB_FILE || path.join(dataDir, 'competition.db');
+export const db = new DatabaseSync(dbFile);
 db.exec('PRAGMA foreign_keys = ON;');
 export function migrate() {
   const schema = fs.readFileSync(path.join(root, 'server', 'schema.sql'), 'utf8');
@@ -18,3 +19,6 @@ export function audit(action, entityType, entityId, before, after, operator = 's
   db.prepare('INSERT INTO audit_log(action,entity_type,entity_id,before_json,after_json,operator,reason) VALUES(?,?,?,?,?,?,?)')
     .run(action, entityType, entityId ?? null, json(before), json(after), operator, reason);
 }
+
+
+

@@ -89,6 +89,8 @@ try {
   assert(snapshot.KO_FLOW_LAYOUT.matches.length === 8, 'expected 8 KO nodes');
   assert(JSON.stringify(snapshot.KO_FLOW_LAYOUT.matches.map((match) => match.id)) === JSON.stringify(['ko-qf1', 'ko-qf2', 'ko-qf3', 'ko-qf4', 'ko-sf1', 'ko-sf2', 'ko-fin', 'ko-3rd']), 'fixed KO node ids missing');
   assert(snapshot.KO_FLOW_LAYOUT.edges.length === 8, 'expected 8 KO edges');
+  assert(Array.isArray(snapshot.TRAINING_FLOW_COLS) && snapshot.TRAINING_FLOW_COLS.length === 2 && snapshot.TRAINING_FLOW_COLS.every((col) => Array.isArray(col) && col.length === 1), 'TRAINING_FLOW_COLS must be 2D array of columns');
+  assert(snapshot.SWISS_FLOW_COLS.flat().find((n) => n.id === 'res-out')?.theme === 'gray', 'res-out panel must use gray theme');
   const statKeys = snapshot.STATS_GROUPS.flatMap((group) => group.columns.map((column) => column.key));
   assert(statKeys.length === 18, 'expected 18 stat definitions');
   for (const team of snapshot.TEAMS) for (const key of statKeys) assert(Object.hasOwn(snapshot.TEAM_STATS[team.id], key), `missing stat ${team.id}.${key}`);

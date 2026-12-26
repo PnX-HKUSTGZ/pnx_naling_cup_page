@@ -427,7 +427,7 @@ function buildTrainingFlow(matches, teamsById) {
     { id: 'tr-01-06', title: '适应性训练 BO1 · 第 1–6 场', theme: 'teal', col: 0, order: 0, codes: ['TR-01', 'TR-02', 'TR-03', 'TR-04', 'TR-05', 'TR-06'] },
     { id: 'tr-07-13', title: '适应性训练 BO1 · 第 7–13 场', theme: 'teal', col: 1, order: 0, codes: ['TR-07', 'TR-08', 'TR-09', 'TR-10', 'TR-11', 'TR-12', 'TR-13'] }
   ];
-  return nodes.map((node) => ({ id: node.id, title: node.title, theme: node.theme, rows: node.codes.map((code) => flowRow(byCode.get(code), teamsById, code)) }));
+  return nodes.map((node) => [{ id: node.id, title: node.title, theme: node.theme, rows: node.codes.map((code) => flowRow(byCode.get(code), teamsById, code)) }]);
 }
 
 function buildSwissFlow(eventId, matches, teamsById, standings) {
@@ -446,7 +446,7 @@ function buildSwissFlow(eventId, matches, teamsById, standings) {
         const rank = start + rows.length + 1;
         rows.push({ tag: `${rank}th`, rankTone: definition.result === 'top8' ? 'gold' : 'gray', teamId: null, placeholder: definition.result === 'top8' ? '待定（晋级名额）' : '待定（淘汰名额）' });
       }
-      return { id: definition.id, title: definition.title, theme: 'gold', slots: rows };
+      return { id: definition.id, title: definition.title, theme: definition.result === 'top8' ? 'gold' : 'gray', slots: rows };
     }
     const node = {
       id: definition.id,

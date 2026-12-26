@@ -188,7 +188,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h3 class="text-sm font-bold text-white">瑞士轮每轮轮空队伍配置</h3>
-              <p class="text-[11.5px] text-[#7e98b8] mt-0.5">当该轮至少存在 1 场 official 完赛记录时，轮空队伍自动计 1 分（不计净胜分）</p>
+              <p class="text-[11.5px] text-[#7e98b8] mt-0.5">当该轮至少存在 1 场 official 完赛记录时，轮空队伍自动计 1 分（不计净胜分）。自动填写后可直接在下方表格下拉或点「编辑」手动调整红蓝队伍。</p>
             </div>
             <button type="button" id="sch-save-byes-btn" class="admin-btn admin-btn--primary admin-btn--sm">保存轮空配置</button>
           </div>
@@ -225,21 +225,35 @@
                 </tr>
               </thead>
               <tbody>
-                ${matches.map(m => `
+                ${matches.map(m => {
+                  const canInlineEdit = m.status !== 'finished' && (m.stageCode === 'SWISS' || m.stageCode === 'KO');
+                  const inlineTeamSelect = (side, selectedId, placeholder, colorClass) => {
+                    if (!canInlineEdit) {
+                      return `<span class="${colorClass} text-xs">${esc((side === 'red' ? m.redName : m.blueName) || placeholder || '待定')}</span>`;
+                    }
+                    return `
+                      <select class="admin-select admin-inline-team" data-inline-match="${esc(m.dbId)}" data-inline-side="${side}" style="min-width:128px;min-height:28px;padding:3px 6px;font-size:12px;">
+                        <option value="">待定 (TBD)</option>
+                        ${teams.map(t => `<option value="${esc(t.id)}" ${Number(selectedId) === Number(t.id) ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+                      </select>
+                    `;
+                  };
+                  return `
                   <tr>
                     <td class="admin-mono font-bold text-[#fbbf24]">${esc(m.matchCode)}</td>
                     <td class="text-xs font-semibold">${esc(m.stageCode)} · R${esc(m.roundNo)}</td>
                     <td class="admin-mono text-xs text-[#b8cce3]">${esc(m.dateKey)} ${esc(m.timeSlot || '')}</td>
                     <td class="admin-mono text-xs text-[#60a5fa]">${esc(m.bracketNodeId || '-')}</td>
-                    <td class="text-[#fecaca] text-xs">${esc(m.redName || m.redPlaceholder || '待定')}</td>
-                    <td class="text-[#bfdbfe] text-xs">${esc(m.blueName || m.bluePlaceholder || '待定')}</td>
+                    <td>${inlineTeamSelect('red', m.redTeamDbId, m.redPlaceholder, 'text-[#fecaca]')}</td>
+                    <td>${inlineTeamSelect('blue', m.blueTeamDbId, m.bluePlaceholder, 'text-[#bfdbfe]')}</td>
                     <td class="text-xs text-[#9bb2cd]">${esc(m.boFormat)} · ${esc(m.arena || '-')}</td>
                     <td class="text-right whitespace-nowrap">
                       <button type="button" class="admin-btn admin-btn--sm" data-edit-match="${esc(m.dbId)}">编辑</button>
                       <button type="button" class="admin-btn admin-btn--danger admin-btn--sm ml-1" data-del-match="${esc(m.dbId)}">删</button>
                     </td>
                   </tr>
-                `).join('')}
+                `;
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -299,6 +313,25 @@
         } finally {
           btn.disabled = false;
         }
+      });
+
+      container.querySelectorAll('.admin-inline-team').forEach(sel => {
+        sel.addEventListener('change', async () => {
+          const matchDbId = Number(sel.dataset.inlineMatch);
+          const side = sel.dataset.inlineSide;
+          const teamId = sel.value ? Number(sel.value) : null;
+          const payload = side === 'red' ? { redTeamId: teamId } : { blueTeamId: teamId };
+          sel.disabled = true;
+          try {
+            await api.updateMatch(matchDbId, payload);
+            window.AdminApp.toast(`已手动更新${side === 'red' ? '红方' : '蓝方'}队伍`, 'success');
+          } catch (err) {
+            window.AdminApp.toast(`更新队伍失败：${err.message}`, 'error');
+            render(ctx);
+          } finally {
+            sel.disabled = false;
+          }
+        });
       });
 
       container.querySelectorAll('[data-edit-match]').forEach(btn => {

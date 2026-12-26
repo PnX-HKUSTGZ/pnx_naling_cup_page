@@ -192,7 +192,9 @@
         <div id="sf-error" class="admin-form-error hidden"></div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-          <span class="text-[11.5px] text-[#7e98b8]">提示：仅 official 结果会进入瑞士轮正式积分榜与 18 项关键数据榜单。</span>
+          ${match.stageCode === 'TRAINING'
+            ? `<span class="text-[11.5px] font-semibold text-[#fbbf24]">⚠ 适应性训练仅作赛程展示，不计入瑞士轮积分榜及任何 18 项关键数据指标。</span>`
+            : `<span class="text-[11.5px] text-[#7e98b8]">提示：仅 official 结果会进入瑞士轮正式积分榜与 18 项关键数据榜单。</span>`}
           <div class="flex items-center gap-2">
             <button type="button" class="admin-btn" id="sf-cancel-btn">取消</button>
             <button type="submit" class="admin-btn admin-btn--primary px-5" id="sf-save-btn">保存结果与明细</button>

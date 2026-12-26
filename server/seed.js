@@ -97,7 +97,7 @@ export function seedIfEmpty() {
   try {
     const event = db.prepare(`INSERT INTO events(season,year,zone,name,venue,timezone,status,scoring_rule_version)
                               VALUES(?,?,?,?,?,?,?,?)`)
-      .run('2027', 2027, '校内赛', '2027 纳灵杯 · 校内赛', 'C3-101', 'Asia/Shanghai', 'published', 'swiss-v1');
+      .run('2027', 2027, '校内赛', 'hkustgz PnX 校内赛', 'C3-101', 'Asia/Shanghai', 'published', 'swiss-v1');
     eventId = Number(event.lastInsertRowid);
 
     const days = [

@@ -1,4 +1,4 @@
-# PnX 2027 纳灵杯 · 前后端共享接口与数据契约
+# hkustgz PnX 校内赛赛程系统 · 前后端共享接口与数据契约
 
 本文档是公开前台（`public/`）、管理后台（`public/admin.html`）与 Node.js 后端（`server/`）的唯一共享契约。后端必须严格按本契约实现，所有前端派生值均由后端基于原始事实数据、规则等级与有效覆盖实时计算。
 
@@ -23,7 +23,7 @@
 ### 2.1 默认赛事
 - `season`: `"2027"`
 - `zone`: `"校内赛"`
-- `name`: `"2027 纳灵杯 · 校内赛"`
+- `name`: `"hkustgz PnX 校内赛"`
 - `venue`: `"C3-101"`
 - `timezone`: `"Asia/Shanghai"`
 - `status`: `"published"`
@@ -157,7 +157,7 @@
       "id": 1,
       "season": "2027",
       "zone": "校内赛",
-      "name": "2027 纳灵杯 · 校内赛",
+      "name": "hkustgz PnX 校内赛",
       "venue": "C3-101",
       "status": "published",
       "ruleVersion": "swiss-v1",
@@ -173,7 +173,7 @@
 返回公开前端全部 4 个视图所需的完整快照：
 ```json
 {
-  "event": { "id": 1, "season": "2027", "zone": "校内赛", "name": "2027 纳灵杯 · 校内赛", "venue": "C3-101", "ruleVersion": "swiss-v1", "status": "published" },
+  "event": { "id": 1, "season": "2027", "zone": "校内赛", "name": "hkustgz PnX 校内赛", "venue": "C3-101", "ruleVersion": "swiss-v1", "status": "published" },
   "version": "<sha1>",
   "calculatedAt": "<ISO>",
   "SCHEDULE_DATES": [

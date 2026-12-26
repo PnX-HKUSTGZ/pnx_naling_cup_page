@@ -147,7 +147,9 @@
     }
 
     if (activeEvent.name) {
-      document.title = `${activeEvent.name} · 赛程系统`;
+      document.title = activeEvent.name.includes('赛程系统')
+        ? activeEvent.name
+        : `${activeEvent.name}赛程系统`;
     }
   }
 

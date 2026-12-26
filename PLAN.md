@@ -48,7 +48,7 @@
 
 ### 3.2 对手分口径
 
-默认按每场对手的正式比赛得分累计。后台保留规则字段，允许切换为对手积分累计或其他赛事规则，并记录规则版本。
+默认按赛程规则使用实际交手对手的最终瑞士轮总积分之和。后台保留规则字段，允许切换为其他赛事规则，并记录规则版本。
 
 ### 3.3 手动设置口径
 
@@ -417,17 +417,16 @@ live 和 pending_review 数据可以用于预览，但不能进入正式积分�
 
 - Node.js 22 LTS
 - TypeScript
-- Fastify
-- SQLite
-- better-sqlite3
-- Zod
+- Node.js 内置 `node:http`
+- SQLite 使用 Node.js 内置 `node:sqlite`
+- 原生 JSON 校验和轻量服务层
 - React + Vite
 - 原生 CSS 变量和 CSS 动画
 - SVG 和 CSS 完成赛程连线、进度条和数据图形
 - Vitest 负责计算规则测试
 - Playwright 负责关键页面冒烟测试
 
-构建后由 Fastify 同时提供 API 和前端静态文件。生产环境只需要一个 Node 进程和一个 SQLite 文件，数据文件定期复制备份。
+构建后由 Node.js 内置 HTTP 服务同时提供 API 和前端静态文件。生产环境只需要一个 Node 进程和一个 SQLite 文件，数据文件定期复制备份。
 
 ## 9. 视觉实现方案
 
@@ -512,7 +511,7 @@ live 和 pending_review 数据可以用于预览，但不能进入正式积分�
 ### 第 1 阶段，骨架和数据层
 
 - 初始化 Git
-- 建立 Node、TypeScript、Fastify、React、Vite 项目
+- 建立 Node、TypeScript、React、Vite 项目
 - 初始化 SQLite 和迁移机制
 - 建立赛事、队伍、赛程、原始记录和规则表
 - 完成导入和校验
@@ -575,3 +574,5 @@ live 和 pending_review 数据可以用于预览，但不能进入正式积分�
 - 在审计页看到全部变更
 
 验收通过后再扩展直播大屏、动画细节和外部数据源接入。
+
+

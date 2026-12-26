@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS events (
   timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
   status TEXT NOT NULL DEFAULT 'draft',
   scoring_rule_version TEXT NOT NULL DEFAULT 'swiss-v1',
+  scoring_config_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -239,8 +240,62 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
   expires_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS match_games (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  game_no INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'upcoming',
+  result_status TEXT NOT NULL DEFAULT 'draft',
+  red_use_simple INTEGER NOT NULL DEFAULT 0,
+  blue_use_simple INTEGER NOT NULL DEFAULT 0,
+  red_yellow_cards INTEGER NOT NULL DEFAULT 0,
+  blue_yellow_cards INTEGER NOT NULL DEFAULT 0,
+  red_red_card INTEGER NOT NULL DEFAULT 0,
+  blue_red_card INTEGER NOT NULL DEFAULT 0,
+  red_weight_kg REAL,
+  red_max_dim_mm REAL,
+  blue_weight_kg REAL,
+  blue_max_dim_mm REAL,
+  red_spec_penalty_pct REAL NOT NULL DEFAULT 0,
+  blue_spec_penalty_pct REAL NOT NULL DEFAULT 0,
+  red_manual_adjust REAL NOT NULL DEFAULT 0,
+  blue_manual_adjust REAL NOT NULL DEFAULT 0,
+  red_raw_score REAL NOT NULL DEFAULT 0,
+  blue_raw_score REAL NOT NULL DEFAULT 0,
+  red_final_score REAL NOT NULL DEFAULT 0,
+  blue_final_score REAL NOT NULL DEFAULT 0,
+  winner_side TEXT,
+  reason TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(match_id, game_no)
+);
+
+CREATE TABLE IF NOT EXISTS match_game_exchanges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  game_id INTEGER NOT NULL REFERENCES match_games(id) ON DELETE CASCADE,
+  match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  side TEXT NOT NULL,
+  team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL,
+  zone TEXT NOT NULL,
+  level_code TEXT NOT NULL DEFAULT '',
+  level_order INTEGER NOT NULL DEFAULT 0,
+  ore_type TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  base_value REAL NOT NULL DEFAULT 0,
+  applied_multiplier REAL NOT NULL DEFAULT 1,
+  score REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(game_id, side, zone, level_code, ore_type)
+);
+
 CREATE INDEX IF NOT EXISTS idx_matches_event_date ON matches(event_id, date_key, round_no, match_no);
 CREATE INDEX IF NOT EXISTS idx_results_match_canonical ON match_results(match_id, is_canonical);
 CREATE INDEX IF NOT EXISTS idx_stats_match ON match_team_stats(match_id);
+CREATE INDEX IF NOT EXISTS idx_match_games_match ON match_games(match_id, game_no);
+CREATE INDEX IF NOT EXISTS idx_game_exchanges_game ON match_game_exchanges(game_id);
+CREATE INDEX IF NOT EXISTS idx_game_exchanges_match ON match_game_exchanges(match_id);
 CREATE INDEX IF NOT EXISTS idx_overrides_entity ON overrides(event_id, entity_type, entity_id, deleted_at);
 CREATE INDEX IF NOT EXISTS idx_audit_event ON audit_log(event_id, id DESC);

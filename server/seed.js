@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { db, migrate, audit } from './db.js';
 import { ensureDefaultAdmin } from './auth.js';
 import { SOURCE_DATA } from './source-data.js';
+import { defaultScoringConfig } from './calculator.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const TEAM_SCHOOL = 'PnX 校内队';
@@ -95,9 +96,9 @@ export function seedIfEmpty() {
   db.exec('BEGIN IMMEDIATE');
   let eventId;
   try {
-    const event = db.prepare(`INSERT INTO events(season,year,zone,name,venue,timezone,status,scoring_rule_version)
-                              VALUES(?,?,?,?,?,?,?,?)`)
-      .run('2027', 2027, '校内赛', 'hkustgz PnX 校内赛', 'C3-101', 'Asia/Shanghai', 'published', 'swiss-v1');
+    const event = db.prepare(`INSERT INTO events(season,year,zone,name,venue,timezone,status,scoring_rule_version,scoring_config_json)
+                              VALUES(?,?,?,?,?,?,?,?,?)`)
+      .run('2027', 2027, '校内赛', 'hkustgz PnX 校内赛', 'C3-101', 'Asia/Shanghai', 'published', 'swiss-v1', JSON.stringify(defaultScoringConfig()));
     eventId = Number(event.lastInsertRowid);
 
     const days = [
@@ -130,8 +131,8 @@ export function seedIfEmpty() {
     });
 
     const levels = [
-      ['L1', '固定', 1, 1, 0], ['L2', '随机固定', 2, 1.25, 1], ['L3', '均匀移动', 3, 1.75, 2],
-      ['L4', '随机移动', 4, 2.25, 3], ['L5', '高级视觉', 5, 2.75, 4]
+      ['L1', '固定', 1, 1, 0], ['L2', '随机固定', 2, 1.25, 1],
+      ['L3', '均匀移动', 3, 1.75, 2], ['L4', '随机移动', 4, 2.25, 3]
     ];
     const insertLevel = db.prepare(`INSERT INTO levels(event_id,stage_id,code,name,order_no,multiplier,threshold)
                                     VALUES(?,?,?,?,?,?,?)`);

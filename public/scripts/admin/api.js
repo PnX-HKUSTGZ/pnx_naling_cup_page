@@ -87,6 +87,8 @@
     createEvent: (body) => request('/api/admin/events', { method: 'POST', body }),
     updateEvent: (id, body) => request(`/api/admin/events/${id}`, { method: 'PATCH', body }),
     getDashboard: (eventId) => request(`/api/admin/events/${eventId}/dashboard`),
+    getScoringConfig: (eventId) => request(`/api/admin/events/${eventId}/scoring-config`),
+    saveScoringConfig: (eventId, body) => request(`/api/admin/events/${eventId}/scoring-config`, { method: 'PUT', body }),
     recompute: (eventId) => request('/api/admin/recompute', { method: 'POST', body: { eventId } }),
 
     // Levels
@@ -116,6 +118,9 @@
     deleteMatch: (id) => request(`/api/admin/matches/${id}`, { method: 'DELETE' }),
     updateMatchStatus: (id, status) => request(`/api/admin/matches/${id}/status`, { method: 'PATCH', body: { status } }),
     saveMatchResult: (id, body) => request(`/api/admin/matches/${id}/result`, { method: 'POST', body }),
+    getMatchGames: (matchId) => request(`/api/admin/matches/${matchId}/games`),
+    saveMatchGame: (matchId, gameNo, body) => request(`/api/admin/matches/${matchId}/games/${gameNo}`, { method: 'PUT', body }),
+    deleteMatchGame: (matchId, gameNo, reason = '') => request(`/api/admin/matches/${matchId}/games/${gameNo}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`, { method: 'DELETE' }),
     getSwissByes: (eventId) => request(`/api/admin/events/${eventId}/swiss-byes`),
     saveSwissByes: (eventId, byes) => request(`/api/admin/events/${eventId}/swiss-byes`, { method: 'PUT', body: { byes } }),
     generateSwissRound: (eventId, body = {}) => request(`/api/admin/events/${eventId}/generate-swiss-round`, { method: 'POST', body }),

@@ -115,10 +115,261 @@ function allOfficialStats(eventId) {
             WHERE m.event_id=? AND s.stage_code<>'TRAINING'`, [Number(eventId)]);
 }
 
+export const ORE_TYPES = ['golf', 'sandbag', 'energy'];
+export const ZONE_KEYS = ['simple', 'vision', 'step', 'peg'];
+
+export function defaultScoringConfig() {
+  return {
+    zones: {
+      simple: { label: '简单兑换区', multiplier: 0.5, simpleModeMultiplier: 0.5, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
+      vision: { label: '视觉自动兑换区', multiplier: 1.0, simpleModeMultiplier: 1.0, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
+      step:   { label: '台阶兑换区', multiplier: 1.5, simpleModeMultiplier: 1.0, requiresUnlock: true,  ores: { golf: 15, sandbag: 30, energy: 50 } },
+      peg:    { label: '插杆兑换区', multiplier: 2.0, simpleModeMultiplier: 1.0, requiresUnlock: true,  ores: { golf: 0,  sandbag: 0,  energy: 50 } }
+    },
+    penalties: {
+      yellowCardRatio: 0.3,
+      redCardYellowThreshold: 3,
+      maxWeightKg: 4,
+      maxDimMm: 400
+    }
+  };
+}
+
+function nonNeg(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+export function normalizeScoringConfig(raw) {
+  const base = defaultScoringConfig();
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const zones = {};
+  for (const key of ZONE_KEYS) {
+    const def = base.zones[key];
+    const z = (src.zones && src.zones[key]) || {};
+    const ores = {};
+    for (const ore of ORE_TYPES) {
+      ores[ore] = z.ores && z.ores[ore] !== undefined ? nonNeg(z.ores[ore], def.ores[ore]) : def.ores[ore];
+    }
+    zones[key] = {
+      label: typeof z.label === 'string' && z.label.trim() ? z.label.trim() : def.label,
+      multiplier: z.multiplier !== undefined ? nonNeg(z.multiplier, def.multiplier) : def.multiplier,
+      simpleModeMultiplier: z.simpleModeMultiplier !== undefined ? nonNeg(z.simpleModeMultiplier, def.simpleModeMultiplier) : def.simpleModeMultiplier,
+      requiresUnlock: z.requiresUnlock !== undefined ? Boolean(z.requiresUnlock) : def.requiresUnlock,
+      ores
+    };
+  }
+  const p = src.penalties || {};
+  return {
+    zones,
+    penalties: {
+      yellowCardRatio: p.yellowCardRatio !== undefined ? Math.min(1, nonNeg(p.yellowCardRatio, base.penalties.yellowCardRatio)) : base.penalties.yellowCardRatio,
+      redCardYellowThreshold: p.redCardYellowThreshold !== undefined ? Math.max(1, Math.round(nonNeg(p.redCardYellowThreshold, base.penalties.redCardYellowThreshold))) : base.penalties.redCardYellowThreshold,
+      maxWeightKg: p.maxWeightKg !== undefined ? Math.max(0.1, nonNeg(p.maxWeightKg, base.penalties.maxWeightKg)) : base.penalties.maxWeightKg,
+      maxDimMm: p.maxDimMm !== undefined ? Math.max(1, nonNeg(p.maxDimMm, base.penalties.maxDimMm)) : base.penalties.maxDimMm
+    }
+  };
+}
+
+export function getEventScoringConfig(eventId) {
+  const ev = eventRow(eventId);
+  return normalizeScoringConfig(parseJson(ev?.scoring_config_json, {}));
+}
+
+export function computeGameSide(sideInput, levels, scoringConfig) {
+  const cfg = normalizeScoringConfig(scoringConfig);
+  const levelList = Array.isArray(levels) ? levels.filter((lv) => lv.active !== 0) : [];
+  const levelMap = new Map(levelList.map((lv) => [String(lv.code), lv]));
+  const input = sideInput && typeof sideInput === 'object' ? sideInput : {};
+  const rawEntries = Array.isArray(input.entries) ? input.entries : [];
+
+  const merged = new Map();
+  for (const entry of rawEntries) {
+    if (!entry) continue;
+    const zone = String(entry.zone || '');
+    const oreType = String(entry.oreType || entry.ore_type || '');
+    if (!ZONE_KEYS.includes(zone) || !ORE_TYPES.includes(oreType)) continue;
+    const levelCode = zone === 'vision' ? String(entry.levelCode || entry.level_code || '') : '';
+    if (zone === 'vision' && !levelMap.has(levelCode)) continue;
+    const qty = Math.max(0, Math.round(Number(entry.quantity || 0)));
+    if (!qty) continue;
+    const k = `${zone}|${levelCode}|${oreType}`;
+    merged.set(k, { zone, levelCode, oreType, quantity: (merged.get(k)?.quantity || 0) + qty });
+  }
+
+  let hasSimpleQty = false;
+  let visionCount = 0;
+  let visionMaxLevel = 0;
+  for (const e of merged.values()) {
+    if (e.zone === 'simple' && e.quantity > 0 && cfg.zones.simple.ores[e.oreType] > 0) hasSimpleQty = true;
+    if (e.zone === 'vision' && e.quantity > 0 && cfg.zones.vision.ores[e.oreType] > 0) {
+      visionCount += e.quantity;
+      const lvOrder = Number(levelMap.get(e.levelCode)?.order_no || 0);
+      if (lvOrder > visionMaxLevel) visionMaxLevel = lvOrder;
+    }
+  }
+
+  const useSimple = Boolean(input.useSimple || input.use_simple || hasSimpleQty);
+  const visionUnlocked = visionCount > 0;
+
+  let simpleScore = 0;
+  let visionScore = 0;
+  let stepScore = 0;
+  let pegScore = 0;
+  let golfCount = 0;
+  let sandbagCount = 0;
+  let energyCount = 0;
+
+  const zoneEffectiveMultiplier = (zone) => {
+    const zCfg = cfg.zones[zone];
+    if (zone === 'simple') return useSimple ? zCfg.multiplier : 0;
+    if (zone === 'vision') return zCfg.multiplier;
+    if (!zCfg.requiresUnlock) return zCfg.multiplier;
+    if (useSimple) return zCfg.simpleModeMultiplier;
+    if (visionUnlocked) return zCfg.multiplier;
+    return 0;
+  };
+
+  const normalizedEntries = [];
+  for (const e of merged.values()) {
+    const zCfg = cfg.zones[e.zone];
+    const baseValue = Number(zCfg.ores[e.oreType] || 0);
+    const lv = e.zone === 'vision' ? levelMap.get(e.levelCode) : null;
+    const appliedMultiplier = e.zone === 'vision'
+      ? Number(lv?.multiplier ?? 1) * zCfg.multiplier
+      : zoneEffectiveMultiplier(e.zone);
+    const score = Number((e.quantity * baseValue * appliedMultiplier).toFixed(4));
+    if (e.zone === 'simple') simpleScore += score;
+    else if (e.zone === 'vision') visionScore += score;
+    else if (e.zone === 'step') stepScore += score;
+    else if (e.zone === 'peg') pegScore += score;
+
+    if (e.oreType === 'golf') golfCount += e.quantity;
+    else if (e.oreType === 'sandbag') sandbagCount += e.quantity;
+    else if (e.oreType === 'energy') energyCount += e.quantity;
+
+    normalizedEntries.push({
+      zone: e.zone,
+      levelCode: e.levelCode,
+      levelOrder: Number(lv?.order_no || 0),
+      oreType: e.oreType,
+      quantity: e.quantity,
+      baseValue,
+      appliedMultiplier,
+      score
+    });
+  }
+
+  simpleScore = Number(simpleScore.toFixed(2));
+  visionScore = Number(visionScore.toFixed(2));
+  stepScore = Number(stepScore.toFixed(2));
+  pegScore = Number(pegScore.toFixed(2));
+  const rawScore = Number((simpleScore + visionScore + stepScore + pegScore).toFixed(2));
+
+  const weightKg = input.weightKg !== undefined && input.weightKg !== '' && input.weightKg !== null ? Number(input.weightKg) : null;
+  const maxDimMm = input.maxDimMm !== undefined && input.maxDimMm !== '' && input.maxDimMm !== null ? Number(input.maxDimMm) : null;
+  let specPenalty = 0;
+  if ((weightKg !== null && Number.isFinite(weightKg) && weightKg > cfg.penalties.maxWeightKg)
+    || (maxDimMm !== null && Number.isFinite(maxDimMm) && maxDimMm > cfg.penalties.maxDimMm)) {
+    const rm = weightKg !== null && Number.isFinite(weightKg) ? Math.max(0, (weightKg - cfg.penalties.maxWeightKg) / cfg.penalties.maxWeightKg) : 0;
+    const rd = maxDimMm !== null && Number.isFinite(maxDimMm) ? Math.max(0, (maxDimMm - cfg.penalties.maxDimMm) / cfg.penalties.maxDimMm) : 0;
+    specPenalty = Math.min(1, 0.6 * (rm ** 1.5) + 1.5 * (rd ** 1.5));
+  } else {
+    specPenalty = Math.min(1, Math.max(0, Number(input.specPenaltyPct || 0)) / 100);
+  }
+
+  const yellowCards = Math.max(0, Math.round(Number(input.yellowCards || 0)));
+  const redCard = Boolean(input.redCard);
+  const manualAdjust = Number.isFinite(Number(input.manualAdjust)) ? Number(input.manualAdjust) : 0;
+  const yellowPenalty = Math.min(1, yellowCards * cfg.penalties.yellowCardRatio);
+  const totalPenalty = Math.min(1, specPenalty + yellowPenalty);
+  const afterPenalty = Math.floor(rawScore * (1 - totalPenalty) + 0.5);
+  const finalScore = Math.max(0, Number((afterPenalty + manualAdjust).toFixed(2)));
+  const forfeited = Boolean(redCard || yellowCards >= cfg.penalties.redCardYellowThreshold);
+
+  return {
+    useSimple,
+    visionUnlocked,
+    visionMaxLevel,
+    simpleScore,
+    visionScore,
+    stepScore,
+    pegScore,
+    rawScore,
+    weightKg: weightKg !== null && Number.isFinite(weightKg) ? weightKg : null,
+    maxDimMm: maxDimMm !== null && Number.isFinite(maxDimMm) ? maxDimMm : null,
+    specPenaltyPct: Number((specPenalty * 100).toFixed(2)),
+    yellowCards,
+    redCard,
+    yellowPenaltyPct: Number((yellowPenalty * 100).toFixed(2)),
+    totalPenaltyPct: Number((totalPenalty * 100).toFixed(2)),
+    manualAdjust,
+    finalScore,
+    forfeited,
+    golfCount,
+    sandbagCount,
+    energyCount,
+    stepMultiplier: zoneEffectiveMultiplier('step'),
+    pegMultiplier: zoneEffectiveMultiplier('peg'),
+    normalizedEntries
+  };
+}
+
+function gameStatsRowsByTeam(eventId) {
+  const games = q(`SELECT g.*, m.red_team_id, m.blue_team_id, m.match_code, s.stage_code
+                   FROM match_games g
+                   JOIN matches m ON m.id=g.match_id
+                   JOIN stages s ON s.id=m.stage_id
+                   WHERE m.event_id=? AND s.stage_code<>'TRAINING' AND g.result_status='official'`, [Number(eventId)]);
+  if (!games.length) return { map: new Map(), matchIdsWithGames: new Set() };
+  const exchanges = q(`SELECT e.* FROM match_game_exchanges e
+                       JOIN match_games g ON g.id=e.game_id
+                       JOIN matches m ON m.id=e.match_id
+                       JOIN stages s ON s.id=m.stage_id
+                       WHERE m.event_id=? AND s.stage_code<>'TRAINING' AND g.result_status='official'`, [Number(eventId)]);
+  const exByGameSide = new Map();
+  for (const ex of exchanges) {
+    const k = `${ex.game_id}|${ex.side}`;
+    if (!exByGameSide.has(k)) exByGameSide.set(k, []);
+    exByGameSide.get(k).push(ex);
+  }
+  const map = new Map();
+  const matchIdsWithGames = new Set();
+  for (const g of games) {
+    matchIdsWithGames.add(Number(g.match_id));
+    for (const [side, teamId, totalScore] of [['red', g.red_team_id, g.red_final_score], ['blue', g.blue_team_id, g.blue_final_score]]) {
+      if (!teamId) continue;
+      const list = exByGameSide.get(`${g.id}|${side}`) || [];
+      let simple_score = 0; let vision_score = 0; let step_score = 0; let peg_score = 0;
+      let vision_level = 0; let golf_count = 0; let sandbag_count = 0; let energy_count = 0;
+      for (const ex of list) {
+        if (ex.zone === 'simple') simple_score += Number(ex.score || 0);
+        else if (ex.zone === 'vision') {
+          vision_score += Number(ex.score || 0);
+          if (Number(ex.quantity || 0) > 0 && Number(ex.level_order || 0) > vision_level) vision_level = Number(ex.level_order || 0);
+        } else if (ex.zone === 'step') step_score += Number(ex.score || 0);
+        else if (ex.zone === 'peg') peg_score += Number(ex.score || 0);
+        if (ex.ore_type === 'golf') golf_count += Number(ex.quantity || 0);
+        else if (ex.ore_type === 'sandbag') sandbag_count += Number(ex.quantity || 0);
+        else if (ex.ore_type === 'energy') energy_count += Number(ex.quantity || 0);
+      }
+      if (!map.has(Number(teamId))) map.set(Number(teamId), []);
+      map.get(Number(teamId)).push({
+        team_id: Number(teamId),
+        simple_score, peg_score, step_score, vision_score, vision_level,
+        golf_count, sandbag_count, energy_count,
+        total_score: Number(totalScore || 0)
+      });
+    }
+  }
+  return { map, matchIdsWithGames };
+}
+
 function statsByTeam(eventId) {
-  const rows = allOfficialStats(eventId);
-  const values = new Map();
-  for (const row of rows) {
+  const { map: values, matchIdsWithGames } = gameStatsRowsByTeam(eventId);
+  const legacyRows = allOfficialStats(eventId);
+  for (const row of legacyRows) {
+    if (matchIdsWithGames.has(Number(row.match_id))) continue;
     if (!values.has(Number(row.team_id))) values.set(Number(row.team_id), []);
     values.get(Number(row.team_id)).push(row);
   }
@@ -170,19 +421,41 @@ export function buildStandings(eventId) {
     form: []
   }]));
 
-  // First pass. Every official Swiss match contributes match points and scores.
+  const officialGamesByMatch = new Map();
+  const gameScoreRows = q(`SELECT g.match_id,
+                                  SUM(COALESCE(g.red_final_score, 0)) AS red_pts,
+                                  SUM(COALESCE(g.blue_final_score, 0)) AS blue_pts,
+                                  COUNT(*) AS cnt
+                           FROM match_games g
+                           JOIN matches m ON m.id=g.match_id
+                           JOIN stages s ON s.id=m.stage_id AND s.stage_code='SWISS'
+                           WHERE m.event_id=? AND g.result_status='official'
+                           GROUP BY g.match_id`, [numericEventId]);
+  for (const row of gameScoreRows) {
+    officialGamesByMatch.set(Number(row.match_id), {
+      redPts: Number(row.red_pts || 0),
+      bluePts: Number(row.blue_pts || 0)
+    });
+  }
+
+  // First pass. Every official Swiss match contributes match points from game-win ratio.
+  // scoreFor/scoreAgainst/diff use raw game final scores when official match_games exist,
+  // otherwise falling back to match_results scores.
   for (const match of swissMatches) {
     const red = map.get(Number(match.red_team_id));
     const blue = map.get(Number(match.blue_team_id));
     if (!red || !blue) continue;
     const redScore = Number(match.red_score || 0);
     const blueScore = Number(match.blue_score || 0);
+    const rawPts = officialGamesByMatch.get(Number(match.id));
+    const redFor = rawPts ? rawPts.redPts : redScore;
+    const blueFor = rawPts ? rawPts.bluePts : blueScore;
     red.played += 1;
     blue.played += 1;
-    red.scoreFor += redScore;
-    red.scoreAgainst += blueScore;
-    blue.scoreFor += blueScore;
-    blue.scoreAgainst += redScore;
+    red.scoreFor += redFor;
+    red.scoreAgainst += blueFor;
+    blue.scoreFor += blueFor;
+    blue.scoreAgainst += redFor;
     if (redScore > blueScore) {
       red.w += 1;
       blue.l += 1;
@@ -538,6 +811,9 @@ export function computeDataVersion(eventId) {
     matches: q('SELECT * FROM matches WHERE event_id=? ORDER BY id', [numericEventId]),
     byes: q('SELECT * FROM swiss_round_byes WHERE event_id=? ORDER BY round_no,id', [numericEventId]),
     results: q(`SELECT r.* FROM match_results r JOIN matches m ON m.id=r.match_id WHERE m.event_id=? ORDER BY r.id`, [numericEventId]),
+    games: q(`SELECT g.* FROM match_games g JOIN matches m ON m.id=g.match_id WHERE m.event_id=? ORDER BY g.id`, [numericEventId]),
+    gameExchanges: q(`SELECT e.* FROM match_game_exchanges e JOIN matches m ON m.id=e.match_id WHERE m.event_id=? ORDER BY e.id`, [numericEventId]),
+    levels: q('SELECT * FROM levels WHERE event_id=? ORDER BY id', [numericEventId]),
     stats: q(`SELECT s.* FROM match_team_stats s JOIN matches m ON m.id=s.match_id WHERE m.event_id=? ORDER BY s.id`, [numericEventId]),
     overrides: q('SELECT * FROM overrides WHERE event_id=? ORDER BY id', [numericEventId]),
     bracketNodes: q('SELECT * FROM bracket_nodes WHERE event_id=? ORDER BY id', [numericEventId]),
@@ -856,6 +1132,150 @@ export function generateSwissRound(eventId, options = {}, operator = 'admin') {
     pairings,
     version: computeDataVersion(numericEventId)
   };
+}
+
+export function boMaxGames(boFormat) {
+  const m = String(boFormat || 'BO1').toUpperCase().match(/^BO([1-5])$/);
+  return m ? Number(m[1]) : 1;
+}
+
+export function rollupMatchFromGames(matchId, operator = 'admin', reason = '') {
+  const match = one('SELECT m.*, s.stage_code FROM matches m JOIN stages s ON s.id=m.stage_id WHERE m.id=?', [Number(matchId)]);
+  if (!match) return { advancedMatches: [] };
+  const games = q('SELECT * FROM match_games WHERE match_id=? ORDER BY game_no', [Number(matchId)]);
+  if (!games.length) {
+    run('UPDATE match_results SET is_canonical=0 WHERE match_id=?', [Number(matchId)]);
+    run("UPDATE matches SET status='upcoming' WHERE id=?", [Number(matchId)]);
+    run('DELETE FROM calculation_cache WHERE event_id=?', [Number(match.event_id)]);
+    return { advancedMatches: [] };
+  }
+
+  run("UPDATE match_game_exchanges SET team_id=? WHERE match_id=? AND side='red'", [match.red_team_id ?? null, Number(matchId)]);
+  run("UPDATE match_game_exchanges SET team_id=? WHERE match_id=? AND side='blue'", [match.blue_team_id ?? null, Number(matchId)]);
+
+  const maxGames = boMaxGames(match.bo_format);
+  // Final match score (redScore:blueScore) is ALWAYS the ratio of games won across BO1-BO5.
+  let redScore = 0;
+  let blueScore = 0;
+  const gamesLabel = [];
+  for (const g of games) {
+    const prefix = `G${g.game_no}: `;
+    if (g.result_status === 'live_preview' || g.status === 'live') {
+      gamesLabel.push(`${prefix}进行中 (${g.red_final_score}:${g.blue_final_score})`);
+    } else {
+      gamesLabel.push(`${prefix}${g.red_final_score}:${g.blue_final_score}`);
+    }
+    if (g.status === 'finished' || g.result_status === 'official') {
+      if (g.winner_side === 'red') redScore += 1;
+      else if (g.winner_side === 'blue') blueScore += 1;
+    }
+  }
+
+  const hasLive = games.some((g) => g.status === 'live' || g.result_status === 'live_preview');
+  const hasReview = games.some((g) => g.status === 'pending_review' || g.result_status === 'pending_review');
+  const officialCount = games.filter((g) => g.result_status === 'official' && g.status === 'finished').length;
+  const winsNeeded = Math.floor(maxGames / 2) + 1;
+
+  let status = 'upcoming';
+  let resultStatus = 'draft';
+  if (hasLive) {
+    status = 'live';
+    resultStatus = 'live_preview';
+  } else if (hasReview) {
+    status = 'pending_review';
+    resultStatus = 'pending_review';
+  } else if (maxGames === 1) {
+    status = games[0].status;
+    resultStatus = games[0].result_status;
+  } else if (redScore >= winsNeeded || blueScore >= winsNeeded || officialCount >= maxGames) {
+    status = 'finished';
+    resultStatus = 'official';
+  } else if (officialCount > 0) {
+    status = 'live';
+    resultStatus = 'live_preview';
+  }
+
+  let winnerTeamId = null;
+  if (redScore > blueScore) winnerTeamId = match.red_team_id;
+  else if (blueScore > redScore) winnerTeamId = match.blue_team_id;
+
+  run('UPDATE match_results SET is_canonical=0 WHERE match_id=?', [Number(matchId)]);
+  run(`INSERT INTO match_results(match_id,red_score,blue_score,winner_team_id,games_json,result_status,source_ref,reason,is_canonical)
+       VALUES(?,?,?,?,?,?,?,?,1)`,
+  [Number(matchId), redScore, blueScore, winnerTeamId, JSON.stringify(gamesLabel), resultStatus, 'game_rollup', reason || 'rollup from games']);
+  run('UPDATE matches SET status=? WHERE id=?', [status, Number(matchId)]);
+  run('DELETE FROM calculation_cache WHERE event_id=?', [Number(match.event_id)]);
+
+  let advancedMatches = [];
+  if (match.stage_code === 'KO' && status === 'finished' && resultStatus === 'official') {
+    advancedMatches = advanceKoFromMatch(Number(matchId), operator);
+    run('DELETE FROM calculation_cache WHERE event_id=?', [Number(match.event_id)]);
+  }
+  return { advancedMatches, status, resultStatus, redScore, blueScore, games: gamesLabel };
+}
+
+export function recalculateEventGames(eventId, operator = 'admin', reason = 'scoring config updated') {
+  const numericEventId = Number(eventId);
+  const levels = q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no,id', [numericEventId]);
+  const scoringConfig = getEventScoringConfig(numericEventId);
+  const games = q(`SELECT g.*, m.red_team_id, m.blue_team_id FROM match_games g
+                   JOIN matches m ON m.id=g.match_id
+                   WHERE m.event_id=? ORDER BY g.match_id, g.game_no`, [numericEventId]);
+  const affectedMatches = new Set();
+  for (const g of games) {
+    affectedMatches.add(Number(g.match_id));
+    const exRows = q('SELECT * FROM match_game_exchanges WHERE game_id=?', [Number(g.id)]);
+    const entriesFor = (side) => exRows.filter((e) => e.side === side).map((e) => ({
+      zone: e.zone, levelCode: e.level_code, oreType: e.ore_type, quantity: e.quantity
+    }));
+    const redCalc = computeGameSide({
+      useSimple: Boolean(g.red_use_simple),
+      yellowCards: g.red_yellow_cards,
+      redCard: Boolean(g.red_red_card),
+      weightKg: g.red_weight_kg,
+      maxDimMm: g.red_max_dim_mm,
+      specPenaltyPct: g.red_spec_penalty_pct,
+      manualAdjust: g.red_manual_adjust,
+      entries: entriesFor('red')
+    }, levels, scoringConfig);
+    const blueCalc = computeGameSide({
+      useSimple: Boolean(g.blue_use_simple),
+      yellowCards: g.blue_yellow_cards,
+      redCard: Boolean(g.blue_red_card),
+      weightKg: g.blue_weight_kg,
+      maxDimMm: g.blue_max_dim_mm,
+      specPenaltyPct: g.blue_spec_penalty_pct,
+      manualAdjust: g.blue_manual_adjust,
+      entries: entriesFor('blue')
+    }, levels, scoringConfig);
+
+    let winnerSide = null;
+    if (redCalc.forfeited && !blueCalc.forfeited) winnerSide = 'blue';
+    else if (blueCalc.forfeited && !redCalc.forfeited) winnerSide = 'red';
+    else if (redCalc.forfeited && blueCalc.forfeited) winnerSide = 'draw';
+    else if (redCalc.finalScore > blueCalc.finalScore) winnerSide = 'red';
+    else if (blueCalc.finalScore > redCalc.finalScore) winnerSide = 'blue';
+    else winnerSide = 'draw';
+
+    run(`UPDATE match_games SET red_raw_score=?, blue_raw_score=?, red_final_score=?, blue_final_score=?,
+         red_spec_penalty_pct=?, blue_spec_penalty_pct=?, winner_side=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+    [redCalc.rawScore, blueCalc.rawScore, redCalc.finalScore, blueCalc.finalScore,
+      redCalc.specPenaltyPct, blueCalc.specPenaltyPct, winnerSide, Number(g.id)]);
+    run('DELETE FROM match_game_exchanges WHERE game_id=?', [Number(g.id)]);
+    const ins = db.prepare(`INSERT INTO match_game_exchanges
+      (game_id,match_id,side,team_id,zone,level_code,level_order,ore_type,quantity,base_value,applied_multiplier,score)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+    for (const [side, teamId, calc] of [['red', g.red_team_id, redCalc], ['blue', g.blue_team_id, blueCalc]]) {
+      for (const e of calc.normalizedEntries) {
+        ins.run(Number(g.id), Number(g.match_id), side, teamId || null, e.zone, e.levelCode, e.levelOrder, e.oreType, e.quantity, e.baseValue, e.appliedMultiplier, e.score);
+      }
+    }
+  }
+  for (const matchId of affectedMatches) {
+    rollupMatchFromGames(matchId, operator, reason);
+  }
+  run('DELETE FROM calculation_cache WHERE event_id=?', [numericEventId]);
+  return affectedMatches.size;
 }
 
 export function advanceKoFromStandings(eventId, operator = 'system') {

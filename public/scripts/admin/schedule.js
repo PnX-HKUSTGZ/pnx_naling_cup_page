@@ -19,7 +19,6 @@
       roundNo: 1,
       matchNo: 1,
       boFormat: 'BO1',
-      arena: 'C3-101',
       redTeamDbId: '',
       blueTeamDbId: '',
       redPlaceholder: '',
@@ -66,13 +65,11 @@
               <label class="admin-label">赛制</label>
               <select id="me-bo" class="admin-select">
                 <option value="BO1" ${m.boFormat === 'BO1' ? 'selected' : ''}>BO1</option>
+                <option value="BO2" ${m.boFormat === 'BO2' ? 'selected' : ''}>BO2</option>
                 <option value="BO3" ${m.boFormat === 'BO3' ? 'selected' : ''}>BO3</option>
+                <option value="BO4" ${m.boFormat === 'BO4' ? 'selected' : ''}>BO4</option>
                 <option value="BO5" ${m.boFormat === 'BO5' ? 'selected' : ''}>BO5</option>
               </select>
-            </div>
-            <div>
-              <label class="admin-label">场地</label>
-              <input id="me-arena" class="admin-input" value="${esc(m.arena || 'C3-101')}" />
             </div>
             <div>
               <label class="admin-label">轮次 (roundNo)</label>
@@ -122,7 +119,6 @@
         dateKey: body.querySelector('#me-date').value,
         timeSlot: body.querySelector('#me-time').value.trim(),
         boFormat: body.querySelector('#me-bo').value,
-        arena: body.querySelector('#me-arena').value.trim(),
         roundNo: Number(body.querySelector('#me-round').value || 1),
         matchNo: Number(body.querySelector('#me-no').value || 1),
         bracketNodeId: body.querySelector('#me-node').value.trim() || null,
@@ -211,7 +207,7 @@
                   <th>节点 ID</th>
                   <th>红方</th>
                   <th>蓝方</th>
-                  <th>赛制 / 场地</th>
+                  <th>赛制</th>
                   <th class="text-right">操作</th>
                 </tr>
               </thead>
@@ -231,7 +227,7 @@
                     <td class="admin-mono text-xs text-[#60a5fa]">${esc(m.bracketNodeId || '-')}</td>
                     <td>${inlineTeamSelect('red', m.redTeamDbId)}</td>
                     <td>${inlineTeamSelect('blue', m.blueTeamDbId)}</td>
-                    <td class="text-xs text-[#9bb2cd]">${esc(m.boFormat)} · ${esc(m.arena || '-')}</td>
+                    <td class="text-xs text-[#9bb2cd]">${esc(m.boFormat)}</td>
                     <td class="text-right whitespace-nowrap">
                       <button type="button" class="admin-btn admin-btn--sm" data-edit-match="${esc(m.dbId)}">编辑</button>
                       <button type="button" class="admin-btn admin-btn--danger admin-btn--sm ml-1" data-del-match="${esc(m.dbId)}" title="删除" aria-label="删除"><svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>

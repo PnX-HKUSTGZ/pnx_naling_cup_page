@@ -1,0 +1,85 @@
+/* ============================================================================
+ * 文件：styles/team-card.css
+ * 用途：定义无边框队伍标识（队徽 + 队名）、统一队徽占位/图片回退样式。
+ *       原斜切卡片、积分块、红蓝/中性胜率块与紧凑变体均已移除。
+ * 启用时机：在 layout.css 之后加载；由 scripts/team-card.js 的 renderTeamCard()/renderTeamLogo()
+ *           在战队分析弹窗、赛程表、积分榜、数据榜与树状赛程表中生效。
+ * ============================================================================ */
+
+/* 无边框队伍标识：透明底、无描边、无投影，只保留队徽与队名。 */
+.team-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 4px 0;
+  color: #f8fafc;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 队伍标识右侧文字区：只含队名，不再显示胜率、积分或辅助代码。 */
+.team-card-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* 队名单行省略处理；启用时机：长队名空间不足时自动省略。 */
+.team-card-name {
+  overflow: hidden;
+  color: #f8fafc;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 队伍卡片圆形白色队徽占位块（默认占位态）；启用时机：renderTeamLogo() 未配置 team.logo 或队徽图片加载失败回退时展示队伍代码前两位大写字母缩写；图片态由下方 .has-logo-image 覆盖为圆角正方形。 */
+.team-card-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  overflow: hidden;
+  color: #1e293b;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 72%, #94a3b8 100%);
+  border: 2px solid rgba(226, 232, 240, 0.92);
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 2px rgba(30, 41, 59, 0.16), 0 1px 8px rgba(226, 232, 240, 0.24);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+
+/* ============================================================
+   统一队徽图片态（.team-logo.has-logo-image）
+   用途：team.logo 提供有效图片时，将各视图中的占位徽章切换为 1:1 图片容器，
+         图片以 object-fit: cover 填满且不拉伸变形。
+   启用时机：renderTeamLogo() 检测到 team.logo 非空、输出 .has-logo-image 时生效；
+            图片加载失败由 JS 移除该类自动回退占位符。
+============================================================ */
+.team-logo.has-logo-image {
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.team-logo.has-logo-image .team-logo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.team-logo.has-logo-image .team-logo-placeholder {
+  display: none;
+}

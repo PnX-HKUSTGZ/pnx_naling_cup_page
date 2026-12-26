@@ -1,14 +1,393 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#071728" />
-    <title>PnX 校内赛 · 赛事追踪</title>
-    <script type="module" crossorigin src="/assets/index-B8x5ktJX.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-qIInNhnV.css">
-  </head>
-  <body>
-    <div id="root"></div>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 纳灵杯 · 校内赛赛程系统</title>
+  <link rel="icon" type="image/jpeg" href="/assets/favicon.jpg" />
+  <link rel="shortcut icon" type="image/jpeg" href="/assets/favicon.jpg" />
+  <link rel="apple-touch-icon" href="/assets/favicon.jpg" />
+  <!-- Tailwind CSS CDN：提供页面原子工具类；启用时机：首屏加载时始终生效。 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- 模块化样式引入（严格保持原内联 <style> 层叠顺序，兼容 file:// 与 http:// 直接打开） -->
+  <!-- 1. 全局变量、重置、氛围背景层与全局滚动条；启用时机：首屏全局生效。 -->
+  <link rel="stylesheet" href="./styles/base.css" />
+  <!-- 2. 毛玻璃容器、主导航、赛段胶囊、视图显隐、动画与弹窗遮罩；启用时机：全站框架与状态切换时生效。 -->
+  <link rel="stylesheet" href="./styles/layout.css" />
+  <!-- 3. 统一无边框队伍标识（队徽 + 队名）与队徽接口；启用时机：战队分析弹窗、赛程表、积分榜与数据榜渲染队伍标识时生效。 -->
+  <link rel="stylesheet" href="./styles/team-card.css" />
+  <!-- 4. 赛程表日期切换栏、右侧自定义滚动条与图四风格的对称渐变赛程条；启用时机：切换到「赛程表」视图时生效。 -->
+  <link rel="stylesheet" href="./styles/schedule.css" />
+  <!-- 5. 树状赛程表画布、分组面板、斜切槽位、SVG 贝塞尔连线与缩放坞；启用时机：默认及切换到「树状赛程表」视图时生效。 -->
+  <link rel="stylesheet" href="./styles/bracket.css" />
+  <!-- 6. 队伍关键数据榜单的横向多指标对比表、两级表头与金色榜首行；启用时机：切换到「关键数据榜单」视图时生效。 -->
+  <link rel="stylesheet" href="./styles/stats.css" />
+  <!-- 7. 队伍积分榜的深蓝数据表、吸顶表头、金色榜首行与横向滚动；启用时机：切换到「队伍积分榜」视图时生效。 -->
+  <link rel="stylesheet" href="./styles/standings.css" />
+  <!-- 8. 赛程表 / 队伍积分榜 / 关键数据榜单三块面板共用的宽度、标题起始线与垂直居中基准；启用时机：数据视图激活时生效。 -->
+  <link rel="stylesheet" href="./styles/boards.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- =========================================================
+       背景层（第 0 & 1 层）：全屏氛围光晕与背景底图
+       用途：渲染赛事氛围底图与暗角渐变；在数据视图下自动加重虚化。
+       启用时机：页面加载后固定铺满视口，始终生效。
+  ========================================================= -->
+  <div class="arena-bg-layer" aria-hidden="true">
+    <img id="arena-bg-img"
+         src="./assets/PNX University Robotics Championship.png"
+         alt=""
+         onerror="if(!this.dataset.f){this.dataset.f='1';this.src='./bg.png';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='./bg.webp';}else{this.style.display='none';}" />
+  </div>
+  <div class="arena-bg-vignette" aria-hidden="true"></div>
+
+  <!-- =========================================================
+       顶部通栏悬浮虚化玻璃导航栏（参考 schedule.scutbot.cn 顶部 99px 虚化带）
+       用途：第一行（55px）放置左侧 Season/Zone 选择器与右侧 4 个视图切换标签；
+             第二行（44px）在「树状赛程表」视图下放置赛段胶囊（适应性训练 / 瑞士轮 / 淘汰赛阶段）。
+       启用时机：全局 fixed 固定在顶部（z-40），背景与画布穿过其下方时产生适当虚化。
+  ========================================================= -->
+  <header class="scut-header-glass fixed top-0 left-0 right-0 z-40 w-full">
+    <div class="w-full h-[55px] flex items-center justify-between gap-2">
+      <!-- 左上角 Season / Zone 选择器（复刻参考站 Vuetify v-select filled 交互样式与下拉动效） -->
+      <div class="flex items-stretch h-full max-w-[68vw] sm:max-w-none">
+        <!-- Season 选择器（宽 120px、高 55px；悬停提亮底色与底线，点击展开底线、旋转箭头并弹出 #season-menu） -->
+        <div class="scut-select w-[120px] shrink-0" id="season-dropdown-wrap">
+          <button type="button"
+                  id="season-btn"
+                  class="scut-select-field"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="season-menu">
+            <span class="scut-select-overlay" aria-hidden="true"></span>
+            <span class="relative z-[1] flex flex-col justify-center min-w-0">
+              <span class="scut-select-label">Season</span>
+              <span id="season-value" class="scut-select-value font-mono tabular-nums">2027</span>
+            </span>
+            <svg class="scut-select-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+            <span class="scut-select-outline" aria-hidden="true"></span>
+          </button>
+          <div id="season-menu" class="scut-select-menu" role="listbox" aria-label="选择赛季">
+            <button type="button"
+                    data-season="2027"
+                    role="option"
+                    aria-selected="true"
+                    class="season-opt scut-select-option is-selected">
+              <span class="scut-option-overlay" aria-hidden="true"></span>
+              <span class="relative z-[1]">2027</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Zone 选择器（桌面端宽 260px、高 55px；悬停、聚焦、下拉与水波纹逻辑同 Season） -->
+        <div class="scut-select w-[150px] sm:w-[260px] shrink-0" id="zone-dropdown-wrap">
+          <button type="button"
+                  id="zone-btn"
+                  class="scut-select-field"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="zone-menu">
+            <span class="scut-select-overlay" aria-hidden="true"></span>
+            <span class="relative z-[1] flex flex-col justify-center min-w-0">
+              <span class="scut-select-label">Zone</span>
+              <span id="zone-value" class="scut-select-value truncate">校内赛</span>
+            </span>
+            <svg class="scut-select-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+            <span class="scut-select-outline" aria-hidden="true"></span>
+          </button>
+          <div id="zone-menu" class="scut-select-menu" role="listbox" aria-label="选择赛区">
+            <button type="button"
+                    data-zone="校内赛"
+                    role="option"
+                    aria-selected="true"
+                    class="zone-opt scut-select-option is-selected">
+              <span class="scut-option-overlay" aria-hidden="true"></span>
+              <span class="relative z-[1]">校内赛</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主导航标签栏：控制 4 个单视图面板切换（保持原有文字、悬停和下划线样式）；启用时机：全局常驻显示。 -->
+      <nav id="main-tabs" class="flex items-center gap-0.5 sm:gap-1 h-full px-3 sm:px-5 ml-auto overflow-x-auto no-scrollbar" aria-label="主导航">
+        <button data-tab="bracket" class="nav-tab is-active h-full px-3 sm:px-4 text-xs sm:text-sm rounded-t-md">树状赛程表</button>
+        <button data-tab="schedule" class="nav-tab h-full px-3 sm:px-4 text-xs sm:text-sm rounded-t-md">赛程表</button>
+        <button data-tab="standings" class="nav-tab h-full px-3 sm:px-4 text-xs sm:text-sm rounded-t-md">队伍积分榜</button>
+        <button data-tab="stats" class="nav-tab h-full px-3 sm:px-4 text-xs sm:text-sm rounded-t-md">关键数据榜单</button>
+      </nav>
+    </div>
+
+    <!-- 赛段切换胶囊组：位于顶部虚化带第二行（44px），按日期顺序切换「适应性训练 / 瑞士轮 / 淘汰赛阶段」；启用时机：仅 activeTab === 'bracket' 时显示。 -->
+    <div id="stage-pills" class="flex items-center gap-2.5 h-[44px] px-4 sm:px-6 overflow-x-auto no-scrollbar max-w-full" role="tablist" aria-label="赛段切换">
+      <button data-stage="TRAINING" class="stage-pill">适应性训练</button>
+      <button data-stage="SWISS" class="stage-pill is-active">瑞士轮</button>
+      <button data-stage="KO" class="stage-pill">淘汰赛阶段</button>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       主单视图内容容器
+       用途：挂载 4 个视图面板，同一时刻仅含 .is-active 类的面板可见。
+  ========================================================= -->
+  <main class="flex-1 w-full relative">
+
+    <!-- 视图 1（默认）：树状赛程表 — 可平移缩放 SVG 流程图；启用时机：activeTab === 'bracket' 时激活。 -->
+    <section id="panel-bracket" class="view-panel is-active w-full">
+      <div class="relative w-full">
+        <!-- 右侧垂直悬浮缩放控制坞；启用时机：树状赛程表视图下固定显示于右侧垂直居中位置。 -->
+        <div class="scut-zoom-dock fixed right-3 sm:right-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-1 rounded-xl p-1.5">
+          <!-- Fit to Screen -->
+          <button id="zoom-fit" type="button" class="w-8 h-8 rounded-lg hover:bg-white/15 text-white/85 hover:text-white flex items-center justify-center transition-colors" title="自适应画布">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <!-- Zoom In -->
+          <button id="zoom-in" type="button" class="w-8 h-8 rounded-lg hover:bg-white/15 text-white/85 hover:text-white flex items-center justify-center transition-colors" title="放大">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M11 8v6M8 11h6M20 20l-3.5-3.5" stroke-linecap="round" />
+            </svg>
+          </button>
+          <!-- Zoom Scale Readout -->
+          <span id="zoom-level" class="py-0.5 text-[10px] font-mono tabular-nums font-semibold text-[#cbd5e1] text-center select-none">82%</span>
+          <!-- Zoom Out -->
+          <button id="zoom-out" type="button" class="w-8 h-8 rounded-lg hover:bg-white/15 text-white/85 hover:text-white flex items-center justify-center transition-colors" title="缩小">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M8 11h6M20 20l-3.5-3.5" stroke-linecap="round" />
+            </svg>
+          </button>
+          <div class="w-5 h-px bg-white/15 my-0.5"></div>
+          <!-- Reset -->
+          <button id="zoom-reset" type="button" class="w-8 h-8 rounded-lg hover:bg-white/15 text-white/85 hover:text-white flex items-center justify-center transition-colors" title="重置视图">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 底部图例与操作提示胶囊；启用时机：sm 以上桌面端在树状赛程表视图下展示。 -->
+        <div class="pointer-events-none hidden sm:flex items-center gap-4 px-3.5 py-1.5 rounded-full bg-[#14223a]/72 backdrop-blur-md border border-white/14 text-[11px] text-[#e2e8f0] absolute bottom-4 right-16 z-20">
+          <span class="inline-flex items-center gap-1.5"><span class="w-5 h-0.5 bg-[#38bdf8] inline-block"></span>胜者流向</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-5 h-0 border-t-2 border-dashed border-[#fb923c] inline-block"></span>败者流向</span>
+          <span class="text-[#cbd5e1]">悬停或点击高亮上下游 · 拖拽平移 · 滚轮缩放</span>
+        </div>
+
+        <!-- 全屏可平移缩放画布视口；#bracket-svg 绘制连线，#bracket-nodes 渲染分组面板。 -->
+        <div id="bracket-viewport" class="bracket-viewport">
+          <div id="bracket-stage" class="bracket-stage">
+            <svg id="bracket-svg" class="absolute top-0 left-0 pointer-events-none overflow-visible"></svg>
+            <div id="bracket-nodes" class="relative"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图 2：赛程表 — 与关键数据榜单同宽、同标题起点；内部为日期切换栏 + 图四风格赛程条 + 自定义滚动条；启用时机：activeTab === 'schedule' 时激活。 -->
+    <section id="panel-schedule" class="view-panel" aria-labelledby="schedule-heading-title">
+      <div class="stats-heading">
+        <div class="stats-heading-main">
+          <div class="stats-heading-line">
+            <span class="stats-heading-accent" aria-hidden="true"></span>
+            <h2 id="schedule-heading-title">赛程表</h2>
+          </div>
+        </div>
+        <div id="schedule-meta-count" class="stats-heading-meta tabular-nums" aria-live="polite"></div>
+      </div>
+
+      <!-- 与关键数据榜单表格同高的纵向版面：日期栏固定高度，下方列表填满剩余空间并独立滚动。 -->
+      <div id="schedule-board" class="schedule-board">
+        <!-- 水平日期切换栏容器（12-27 适应性训练 / 12-28 瑞士轮积分赛 / 12-29 八强淘汰赛，三天等分）；
+             标签内容由 scripts/schedule.js renderDateSwitcher() 动态生成并绑定点击切换当日赛程；启用时机：赛程表视图激活时显示。 -->
+        <div id="date-switcher" class="rm-bar-wrap grid overflow-visible" role="tablist" aria-label="按日期切换赛程">
+          <!-- Populated by JS -->
+        </div>
+
+        <!-- 可滚动赛程列表与叠放在右缘的自定义垂直滚动导轨；列表占满面板宽度，左右边缘与关键数据榜单对齐。 -->
+        <div class="rm-schedule-shell">
+          <div id="schedule-scroll-area" class="rm-schedule-scroll">
+            <div id="schedule-container" class="space-y-2.5 pb-1">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- 自定义右侧滚动条控件：常驻显示并支持点击箭头、点击轨道与拖拽滑块。 -->
+          <div id="rm-scrollbar-rail" class="rm-scrollbar-rail" aria-label="赛程列表滚动条">
+            <button id="rm-scroll-up" type="button" class="rm-scrollbar-arrow" aria-label="向上滚动">
+              <svg class="w-2.5 h-2.5" viewBox="0 0 10 6" fill="currentColor"><path d="M5 0L10 6H0L5 0Z" /></svg>
+            </button>
+            <div id="rm-scrollbar-track" class="rm-scrollbar-track">
+              <div id="rm-scrollbar-thumb" class="rm-scrollbar-thumb"></div>
+            </div>
+            <button id="rm-scroll-down" type="button" class="rm-scrollbar-arrow" aria-label="向下滚动">
+              <svg class="w-2.5 h-2.5" viewBox="0 0 10 6" fill="currentColor"><path d="M5 6L0 0H10L5 6Z" /></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图 3：队伍积分榜 — 与关键数据榜单同宽、同标题起点、同表格语言；支持表头排序；启用时机：activeTab === 'standings' 时激活。 -->
+    <section id="panel-standings" class="view-panel" aria-labelledby="standings-heading-title">
+      <div class="stats-heading">
+        <div class="stats-heading-main">
+          <div class="stats-heading-line">
+            <span class="stats-heading-accent" aria-hidden="true"></span>
+            <h2 id="standings-heading-title">队伍积分榜</h2>
+          </div>
+        </div>
+        <div class="stats-heading-meta standings-heading-meta">
+          <span>胜2分 · 平1分 · 负0分 · 轮空1分 · 点击表头排序</span>
+        </div>
+      </div>
+
+      <div class="stats-board standings-board">
+        <div class="standings-table-scroll" tabindex="0" role="region" aria-label="队伍积分榜">
+          <table class="standings-table">
+            <colgroup>
+              <col class="standings-col standings-col--rank" />
+              <col class="standings-col standings-col--team" />
+              <col class="standings-col standings-col--record" />
+              <col class="standings-col standings-col--diff" />
+              <col class="standings-col standings-col--points" />
+              <col class="standings-col standings-col--status" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col" class="standings-th standings-th--center standings-th--rank">排名</th>
+                <th scope="col" class="standings-th standings-th--team">队伍</th>
+                <th scope="col" class="standings-th standings-th--center standings-sortable" data-sort="w" aria-sort="none" title="点击按胜场排序">
+                  <span>胜/负/空</span><span class="standings-sort-indicator" data-for="w" aria-hidden="true">↕</span>
+                </th>
+                <th scope="col" class="standings-th standings-th--center standings-sortable" data-sort="opponentScore" aria-sort="none" title="点击按对手分（Buchholz）排序">
+                  <span>对手分</span><span class="standings-sort-indicator" data-for="opponentScore" aria-hidden="true">↕</span>
+                </th>
+                <th scope="col" class="standings-th standings-th--center standings-sortable is-sorted" data-sort="points" aria-sort="descending" title="点击按积分排序">
+                  <span>积分</span><span class="standings-sort-indicator" data-for="points" aria-hidden="true">↓</span>
+                </th>
+                <th scope="col" class="standings-th standings-th--center">状态</th>
+              </tr>
+            </thead>
+            <tbody id="standings-body">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图 4：队伍关键数据榜单 — 参考 RoboMaster 直播页「机器人关键数据」的横向对比表；
+         仅以战队为单位，不设兵种选择、搜索框或旧版指标切换胶囊。
+         两级表头、固定战队列、金色榜首行与 18 项指标占位值由 scripts/stats.js 渲染；
+         启用时机：activeTab === 'stats' 时激活。 -->
+    <section id="panel-stats" class="view-panel" aria-labelledby="stats-heading-title">
+      <div class="stats-heading">
+        <div class="stats-heading-main">
+          <div class="stats-heading-line">
+            <span class="stats-heading-accent" aria-hidden="true"></span>
+            <h2 id="stats-heading-title">队伍关键数据榜单</h2>
+          </div>
+        </div>
+      </div>
+
+      <!-- 关键数据表容器：表头、列组与排行行由 scripts/stats.js 首次渲染时生成。 -->
+      <div id="stats-table-host" class="stats-board">
+        <!-- Populated by scripts/stats.js -->
+      </div>
+
+      <p id="stats-sort-status" class="stats-visually-hidden" role="status" aria-live="polite"></p>
+    </section>
+
+  </main>
+
+  <!-- 底部居中队伍锁定操作浮窗（#focus-dock：队伍名/排名 + 分析队伍 + 取消）已整体移除；
+       启用时机：不再启用，点击队伍卡片不会弹出任何底部浮层，也不再有队伍锁定态。 -->
+
+  <!-- =========================================================
+       左下角队伍徽标水印：香港科技大学（广州）PnX
+       用途：品牌标识水印；不阻挡点击。
+       启用时机：页面加载后固定于左下角，全局始终生效。
+  ========================================================= -->
+  <div class="pnx-watermark" aria-label="香港科技大学（广州）PnX 队徽">
+    <svg viewBox="0 0 180 180" class="w-14 h-14 sm:w-16 sm:h-16" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <!-- Outer Gear Teeth -->
+      <circle cx="90" cy="90" r="64" stroke="#d1d5db" stroke-width="11" stroke-dasharray="13 10.6" />
+      <circle cx="90" cy="90" r="57" stroke="#e5e7eb" stroke-width="2.5" />
+      <circle cx="90" cy="90" r="51" stroke="#e5e7eb" stroke-width="1.4" opacity="0.88" />
+      <!-- Stylized PnX Monogram with Eagle Negative Space -->
+      <g fill="#e5e7eb">
+        <path d="M51 54H83C98 54 106 64 106 76C106 88 97 97 82 97H67V124H51V54Z" />
+        <path d="M51 60C66 60 80 65 89 75C76 74 66 79 58 91L51 98V60Z" fill="#0f192d" />
+        <path d="M68 68L80 73L72 75L68 68Z" fill="#0f192d" />
+        <!-- Reverse N -->
+        <path d="M68 98H79V124H68V98ZM79 98L93 124H82L68 98H79ZM84 98H95V124H84V98Z" opacity="0.94" />
+        <!-- X -->
+        <path d="M97 54H113L138 124H122L97 54Z" />
+        <path d="M122 54H138L113 124H97L122 54Z" />
+      </g>
+      <!-- Circuit Trace Accent -->
+      <path d="M58 124V104L62 99V91L73 91" stroke="#0f192d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      <circle cx="73" cy="91" r="2" fill="#0f192d" />
+      <circle cx="62" cy="100" r="1.8" fill="#0f192d" />
+    </svg>
+    <span class="mt-0.5 text-[10px] sm:text-[11px] font-bold tracking-wide text-[#e5e7eb] whitespace-nowrap">
+      香港科技大学（广州）PnX
+    </span>
+  </div>
+
+  <!-- 原「比赛分析」二级弹窗（#match-modal：红蓝比分、小局记录与关键数据对比条）已整体移除；
+       启用时机：不再启用，点击赛程表行不再弹出任何比赛详情弹窗。 -->
+
+  <!-- =========================================================
+       战队分析弹窗
+       用途：展示指定队伍的综合战绩统计卡片（原依赖比赛弹窗的相关赛程跳转列表已一并移除）。
+       启用时机：保留的显式弹窗；底部「分析队伍」入口已随 #focus-dock 一起移除，
+                 当前仅在外部显式调用 openTeamModal(teamId) 时显示。
+  ========================================================= -->
+  <div id="team-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="team-modal-title">
+    <div class="scut-modal-glass rounded-xl w-full max-w-xl overflow-hidden text-[#f1f5f9]">
+      <div class="px-5 py-3.5 bg-white/5 border-b border-white/10 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <h3 id="team-modal-title" class="text-sm font-bold text-white">战队分析</h3>
+          <span id="team-modal-rank" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#409eff]/20 text-[#60a5fa] border border-[#409eff]/40"></span>
+        </div>
+        <button id="team-modal-close" class="w-7 h-7 rounded-md text-[#cbd5e1] hover:text-white hover:bg-white/10 flex items-center justify-center text-lg leading-none" aria-label="关闭">
+          ×
+        </button>
+      </div>
+      <div id="team-modal-body" class="p-5 space-y-5 max-h-[75vh] overflow-y-auto">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 模块化脚本按依赖顺序加载（挂载到 window.ScheduleApp） -->
+  <!-- 0. 公开前台 API 客户端；启用时机：最先加载，供 data.js/app.js 拉取真实数据。 -->
+  <script src="./scripts/api.js"></script>
+  <!-- 1. 静态数据兜底与实时快照注水接口；启用时机：依赖之前建立，由所有业务模块只读消费。 -->
+  <script src="./scripts/data.js"></script>
+  <!-- 2. 全局交互状态与画布变换状态；启用时机：依赖之前建立，由所有模块共享读写。 -->
+  <script src="./scripts/state.js"></script>
+  <!-- 3. 通用无边框队伍标识与统一队徽接口（胜率展示、跨页高亮/底部浮窗逻辑均已移除）；启用时机：各视图及保留的战队分析弹窗渲染队伍标识时启用。 -->
+  <script src="./scripts/team-card.js"></script>
+  <!-- 4. 树状赛程表布局、SVG 连线、流向高亮与画布平移缩放（槽位不显示胜率）；启用时机：树状赛程表视图下启用。 -->
+  <script src="./scripts/bracket.js"></script>
+  <!-- 5. 赛程表日期切换栏（三个比赛日）、图四风格赛程条渲染与自定义右侧滚动条；启用时机：赛程表视图下启用。 -->
+  <script src="./scripts/schedule.js"></script>
+  <!-- 6. 队伍积分榜（与关键数据榜单同宽同风格，不含胜率列）的渲染与表头升降序切换；启用时机：积分榜视图下启用。 -->
+  <script src="./scripts/standings.js"></script>
+  <!-- 7. 队伍关键数据榜单的两级表头、指标对比表与点击指标列排序；启用时机：关键数据榜单视图下启用。 -->
+  <script src="./scripts/stats.js"></script>
+  <!-- 8. 保留的战队分析弹窗控制逻辑（原比赛分析二级弹窗及赛程行点击打开逻辑已移除）；启用时机：初始化绑定弹窗关闭事件，或外部显式调用 openTeamModal() 时启用（当前无自动入口）。 -->
+  <script src="./scripts/modals.js"></script>
+  <!-- 9. 应用总控与启动入口（顶部下拉、Tab/赛段切换、resize/load 监听与 init()）；启用时机：最后加载并自动启动应用。 -->
+  <script src="./scripts/app.js"></script>
+</body>
 </html>

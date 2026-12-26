@@ -1,0 +1,344 @@
+/* ============================================================================
+ * 文件：styles/standings.css
+ * 用途：定义 Tab 3「队伍积分榜」的数据表外观。
+ *       外框、标题与「关键数据榜单」共用同一套面板网格与深蓝表格语言：
+ *       同样的左右边界、吸顶表头、金色榜首行、斑马间距与滚动条；
+ *       队伍列只保留队徽与队名，不再显示胜率块、积分徽章或多余边框。
+ * 启用时机：在 stats.css 之后、boards.css 之前加载；仅作用于 #panel-standings 内部。
+ * ============================================================================ */
+
+/* 标题右侧辅助信息：沿用关键数据榜 .stats-heading-meta 的字号与颜色，仅保留赛制与排序说明。 */
+.standings-heading-meta {
+  column-gap: 14px;
+  row-gap: 4px;
+}
+
+/* 积分榜滚动区：高度与关键数据榜的 .stats-table-scroll 完全一致，
+ * 因此两个面板的标题顶端、表格外框顶端与底端可在各断点保持同一水平线。 */
+.standings-table-scroll {
+  position: relative;
+  height: clamp(340px, calc(100vh - 287px), 774px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(132, 164, 198, 0.64) rgba(7, 18, 33, 0.82);
+}
+
+.standings-table-scroll:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.88);
+  outline-offset: -2px;
+}
+
+.standings-table-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.standings-table-scroll::-webkit-scrollbar-track {
+  background: rgba(7, 18, 33, 0.86);
+}
+
+.standings-table-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(7, 18, 33, 0.86);
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(159, 188, 219, 0.72), rgba(105, 140, 178, 0.72));
+}
+
+.standings-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(190, 215, 240, 0.86), rgba(129, 166, 204, 0.86));
+}
+
+.standings-table-scroll::-webkit-scrollbar-corner {
+  background: rgba(7, 18, 33, 0.86);
+}
+
+/* 积分榜表格骨架：与关键数据榜一样采用独立行距，形成清晰的横向数据带。 */
+.standings-table {
+  width: 100%;
+  min-width: 700px;
+  margin-top: -4px;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  table-layout: fixed;
+  color: #f1f6fc;
+  font-family: inherit;
+}
+
+.standings-col--rank { width: 7%; }
+.standings-col--team { width: 31%; }
+.standings-col--record { width: 18%; }
+.standings-col--diff { width: 15%; }
+.standings-col--points { width: 12%; }
+.standings-col--status { width: 17%; }
+
+/* 吸顶表头：深蓝实底和下方 4px 投影遮住 border-spacing 的行间缝隙。 */
+.standings-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.standings-th {
+  height: 48px;
+  padding: 0 14px;
+  border-top: 1px solid rgba(160, 194, 230, 0.1);
+  border-bottom: 1px solid rgba(160, 194, 230, 0.12);
+  background-color: #12273f;
+  box-shadow: 0 4px 0 0 #12273f;
+  color: #b8cce3;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.standings-th--center {
+  text-align: center;
+}
+
+.standings-th--rank {
+  letter-spacing: 0.06em;
+}
+
+.standings-th--team {
+  padding-left: 18px;
+  letter-spacing: 0.03em;
+}
+
+.standings-sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.standings-sortable:hover {
+  background-color: #192f49;
+  color: #f2f8ff;
+}
+
+.standings-th.is-sorted {
+  background-color: #223c59;
+  box-shadow: 0 4px 0 0 #223c59, inset 0 -2px 0 #60a5fa;
+  color: #ffffff;
+}
+
+.standings-sort-indicator {
+  display: inline-block;
+  margin-left: 5px;
+  color: #7f9ab7;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: normal;
+  transition: color 0.18s ease;
+}
+
+.standings-th.is-sorted .standings-sort-indicator {
+  color: #7dd3fc;
+}
+
+.standings-sortable:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: -4px;
+}
+
+/* 数据行：默认深灰蓝底，悬停时整行轻微提亮。 */
+.standings-row {
+  height: 58px;
+}
+
+.standings-td {
+  height: 58px;
+  padding: 0 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.045);
+  border-bottom: 1px solid rgba(4, 12, 25, 0.28);
+  background-color: #1e3049;
+  color: #f3f7fc;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums lining-nums;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.standings-row:not(.is-leader):hover .standings-td {
+  background-color: #243b57;
+}
+
+.standings-td--rank {
+  color: #d6e3f2;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.025);
+}
+
+.standings-td--team {
+  padding-left: 18px;
+  text-align: left;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.035);
+}
+
+.standings-td--record {
+  color: #e2e8f0;
+}
+
+.standings-td--diff.is-positive { color: #4ade80; }
+.standings-td--diff.is-negative { color: #f87171; }
+.standings-td--diff.is-zero { color: #cbd5e1; }
+
+.standings-td--points {
+  color: #fef08a;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+/* 队伍列：与关键数据榜相同的无边框「队徽 + 队名」排版，不再使用整块斜切卡片。 */
+.standings-td--team .stats-team {
+  gap: 11px;
+}
+
+.standings-td--team .stats-team-name {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+/* 状态胶囊：去掉外描边，仅靠柔和底色区分晋级与未晋级。 */
+.standings-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 9999px;
+  background-color: rgba(64, 158, 255, 0.18);
+  color: #93c5fd;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.standings-status.is-out {
+  background-color: rgba(148, 163, 184, 0.16);
+  color: #b6c5d6;
+}
+
+/* 榜首行：与关键数据榜相同的金色 → 深蓝整行渐变，文字统一提亮为白色。 */
+.standings-row.is-leader {
+  height: 60px;
+  background: linear-gradient(
+    90deg,
+    #b39f76 0%,
+    #b39f76 16%,
+    #a5946f 33%,
+    #897b62 48%,
+    #676153 62%,
+    #3e4754 77%,
+    #263950 90%,
+    #1b2e46 100%
+  );
+}
+
+.standings-row.is-leader .standings-td {
+  height: 60px;
+  border-color: transparent;
+  background-color: transparent;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.standings-row.is-leader .standings-td--points {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.standings-row.is-leader .stats-team-logo {
+  border-color: rgba(255, 255, 255, 0.94);
+  box-shadow: inset 0 0 0 2px rgba(30, 41, 59, 0.16), 0 4px 10px rgba(61, 45, 20, 0.25);
+}
+
+.standings-row.is-leader .standings-status {
+  background-color: rgba(25, 49, 76, 0.46);
+  color: #ffffff;
+}
+
+/* 小屏：与关键数据榜同步缩短滚动区高度，并允许整张表横向滚动查看全部列。 */
+@media (max-width: 720px) {
+  .standings-table-scroll {
+    height: clamp(240px, calc(100vh - 302px), 640px);
+  }
+
+  .standings-table {
+    min-width: 660px;
+    border-spacing: 0 3px;
+  }
+
+  .standings-th {
+    height: 45px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .standings-th--team {
+    padding-left: 10px;
+  }
+
+  .standings-row,
+  .standings-td {
+    height: 54px;
+  }
+
+  .standings-td {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .standings-td--team {
+    padding-left: 10px;
+  }
+
+  .standings-td--team .stats-team {
+    gap: 8px;
+  }
+
+  .standings-td--team .stats-team-name {
+    font-size: 12.5px;
+  }
+
+  .standings-td--points {
+    font-size: 14px;
+  }
+
+  .standings-row.is-leader,
+  .standings-row.is-leader .standings-td {
+    height: 56px;
+  }
+
+  .standings-row.is-leader .standings-td--points {
+    font-size: 14px;
+  }
+
+  .standings-status {
+    padding: 3px 8px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 380px) {
+  .standings-table-scroll {
+    height: clamp(220px, calc(100vh - 320px), 640px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .standings-th,
+  .standings-td,
+  .standings-sort-indicator {
+    transition: none;
+  }
+}

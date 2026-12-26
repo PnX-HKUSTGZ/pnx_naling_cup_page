@@ -1,0 +1,418 @@
+/* ============================================================================
+ * 文件：styles/layout.css
+ * 用途：定义毛玻璃容器、顶部主导航标签、赛段切换胶囊、单视图显隐控制、通用动画、
+ *       左下角队徽水印及弹窗遮罩样式（跨页面队伍高亮与底部浮窗相关样式已移除）。
+ * 启用时机：在 base.css 之后第 2 个加载，支撑全站框架布局与通用交互状态。
+ * ============================================================================ */
+
+/* 顶部通栏悬浮适当虚化玻璃带（对齐参考站 .glass-sheet: #ffffff0d + blur(5px)）；
+ * 用途：覆盖顶部导航行（55px）与赛段胶囊行（44px），虚化其正后方的赛场背景或滑入其下方的赛程图节点。
+ * 启用时机：页面加载后挂载在 <header> 上，全局常驻生效。 */
+.scut-header-glass {
+  background-color: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+/* ============================================================
+   左上角 Season / Zone 选择器与下拉菜单
+   （严格复刻参考站 Vuetify 3 v-select filled 交互与动效规范）
+   用途：提供悬停提亮、点击底线居中展开、箭头 180° 旋转、
+         深灰 Material 阴影弹出菜单及选项点击水波纹反馈。
+   启用时机：位于顶部通栏左侧，全局常驻生效。
+============================================================ */
+
+/* 选择器外层定位容器；启用时机：包裹 #season-btn/#season-menu 与 #zone-btn/#zone-menu。 */
+.scut-select {
+  position: relative;
+  height: 55px;
+}
+
+/* 选择器主按钮触发区（上圆角 4px、下直角）；启用时机：鼠标悬停/聚焦/展开时驱动内部覆盖层、底线与箭头状态。 */
+.scut-select-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  height: 55px;
+  padding: 0 12px 0 16px;
+  border: none;
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+
+/* 背景白色叠加层（默认 0.04 → Hover 0.08 → 展开/聚焦 0.16）；启用时机：始终存在于按钮内部并随交互平滑过渡。 */
+.scut-select-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: currentColor;
+  opacity: 0.04;
+  pointer-events: none;
+  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 悬停态背景叠加层提亮；启用时机：鼠标移入 Season / Zone 区域时生效。 */
+.scut-select-field:hover .scut-select-overlay {
+  opacity: 0.08;
+}
+
+/* 展开或键盘聚焦态背景叠加层加深；启用时机：.scut-select 带有 is-open 类或按钮 :focus-visible 时生效。 */
+.scut-select.is-open .scut-select-overlay,
+.scut-select-field:focus-visible .scut-select-overlay {
+  opacity: 0.16;
+}
+
+/* 浮动小标题（Season / Zone）；启用时机：位于选中值上方常驻展示。 */
+.scut-select-label {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: rgba(255, 255, 255, 0.78);
+  letter-spacing: 0.02em;
+}
+
+/* 当前选中值文字（2027 / 校内赛）；启用时机：随下拉选择由 app.js 同步更新文案。 */
+.scut-select-value {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+}
+
+/* 右侧下拉三角箭头（24x24px）；启用时机：默认半透明朝下，悬停提亮，菜单展开时平滑旋转 180°。 */
+.scut-select-arrow {
+  position: relative;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease;
+}
+
+/* 悬停箭头提亮；启用时机：鼠标移入选择器按钮时生效。 */
+.scut-select-field:hover .scut-select-arrow {
+  opacity: 0.95;
+}
+
+/* 菜单展开时箭头旋转 180° 朝上并完全不透明；启用时机：.scut-select 拥有 is-open 类时生效。 */
+.scut-select.is-open .scut-select-arrow {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+/* 底部边框装饰容器（承载静态 1px 线与展开动画 2px 强调线）；启用时机：始终贴合选择器底边。 */
+.scut-select-outline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 静态底部 1px 细线（默认 0.38 → Hover 1.0）；启用时机：默认显示，悬停提亮。 */
+.scut-select-outline::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-bottom: 1px solid currentColor;
+  opacity: 0.38;
+  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 悬停态底线完全不透明；启用时机：鼠标移入选择器按钮时生效。 */
+.scut-select-field:hover .scut-select-outline::before {
+  opacity: 1;
+}
+
+/* 聚焦/展开底部 2px 强调线（从中心向两边 scaleX 展开）；启用时机：.scut-select 展开或按钮获焦时过渡到 scaleX(1)。 */
+.scut-select-outline::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-bottom: 2px solid currentColor;
+  transform: scaleX(0);
+  transition: transform 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.scut-select.is-open .scut-select-outline::after,
+.scut-select-field:focus-visible .scut-select-outline::after {
+  transform: scaleX(1);
+}
+
+/* 下拉列表弹出容器（Material 深灰 rgb(33,33,33) + 双层阴影 + 右上缩放过渡）；
+ * 启用时机：默认隐藏，点击选择器按钮添加 .is-open 类时平滑缩放淡入展开。 */
+.scut-select-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 1px);
+  min-width: 100%;
+  max-height: 310px;
+  overflow-y: auto;
+  z-index: 50;
+  padding: 8px 0;
+  border-radius: 4px;
+  background: rgb(33, 33, 33);
+  box-shadow:
+    0 5px 5px -3px rgba(0, 0, 0, 0.2),
+    0 8px 10px 1px rgba(0, 0, 0, 0.14),
+    0 3px 14px 2px rgba(0, 0, 0, 0.12);
+  transform-origin: right top;
+  opacity: 0;
+  transform: scale(0.92) translateY(-4px);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.12s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.12s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0.12s;
+}
+
+/* 下拉菜单展开态；启用时机：JS 给父级 .scut-select 添加 is-open 类时生效。 */
+.scut-select.is-open .scut-select-menu {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 0s;
+}
+
+/* 单个下拉选项（高 48px，对齐 Vuetify one-line 列表规范）；启用时机：下拉菜单内每项按钮生效。 */
+.scut-select-option {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 16px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0.009375em;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 选项覆盖层（默认 0 → Hover 0.04 → 选中 0.12 → 选中+Hover 0.16）；启用时机：鼠标悬停或选项处于选中态时生效。 */
+.scut-option-overlay {
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.scut-select-option:hover .scut-option-overlay {
+  opacity: 0.04;
+}
+
+.scut-select-option.is-selected .scut-option-overlay {
+  opacity: 0.12;
+}
+
+.scut-select-option.is-selected:hover .scut-option-overlay {
+  opacity: 0.16;
+}
+
+/* 选项点击水波纹动画关键帧；启用时机：点击下拉选项触发 spawnRipple() 时运行。 */
+@keyframes scutRippleAnim {
+  0% {
+    transform: scale(0);
+    opacity: 0.25;
+  }
+  55% {
+    transform: scale(1);
+    opacity: 0.25;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* 动态注入的水波纹圆形元素；启用时机：点击下拉选项时由 scripts/app.js 创建，动画结束后自动移除。 */
+.scut-ripple {
+  position: absolute;
+  border-radius: 50%;
+  background-color: currentColor;
+  pointer-events: none;
+  transform: scale(0);
+  opacity: 0.25;
+  animation: scutRippleAnim 0.45s cubic-bezier(0, 0, 0.2, 1) forwards;
+}
+
+/* 左上角赛季/赛区玻璃角标容器（第 2 层玻璃，保留备选样式）；启用时机：挂载 .scut-corner-glass 的元素渲染时生效。 */
+.scut-corner-glass {
+  background: rgba(24, 38, 64, 0.72);
+  backdrop-filter: blur(18px) saturate(1.15);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: 0 8px 26px rgba(4, 10, 22, 0.36);
+}
+
+/* 右上角主导航栏玻璃条（第 2 层玻璃）；启用时机：页面顶部右侧 4 个主导航 Tab 区域始终生效。 */
+.scut-nav-glass {
+  background: rgba(16, 26, 46, 0.68);
+  backdrop-filter: blur(16px) saturate(1.12);
+  -webkit-backdrop-filter: blur(16px) saturate(1.12);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: 0 6px 22px rgba(4, 10, 22, 0.32);
+}
+
+/* 通用内容卡片毛玻璃（第 3 层模糊）；启用时机：队伍积分榜外框、关键数据榜单容器卡片渲染时生效。 */
+.scut-card {
+  background-color: var(--glass-l2);
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 32px rgba(5, 11, 24, 0.36);
+  border-radius: 12px;
+}
+
+/* 弹窗/下拉菜单深层毛玻璃（第 4 层模糊）；启用时机：Season/Zone 下拉展开或分析弹窗打开时生效。 */
+.scut-modal-glass {
+  background-color: var(--glass-l4);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 24px 64px rgba(2, 6, 16, 0.68);
+}
+
+/* 顶部主导航标签基础样式；启用时机：4 个视图切换按钮（树状赛程表/赛程表/队伍积分榜/关键数据榜单）始终生效。 */
+.nav-tab {
+  position: relative;
+  color: rgba(226, 232, 240, 0.82);
+  transition: color 0.16s ease, background-color 0.16s ease;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 导航标签悬停反馈；启用时机：鼠标移入任一导航标签时生效。 */
+.nav-tab:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 导航标签激活状态；启用时机：JS 调用 switchTab() 给当前选中的 Tab 添加 is-active 类时生效。 */
+.nav-tab.is-active {
+  color: #60a5fa;
+  background-color: rgba(64, 158, 255, 0.16);
+  font-weight: 600;
+}
+
+/* 激活态导航标签底部发光下划线；启用时机：与 .nav-tab.is-active 同步启用。 */
+.nav-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background-color: #409eff;
+  box-shadow: 0 0 8px rgba(64, 158, 255, 0.7);
+}
+
+/* 赛段切换胶囊按钮（适应性训练 / 瑞士轮 / 淘汰赛阶段）；启用时机：仅在树状赛程表视图下 #stage-pills 可见时生效。 */
+.stage-pill {
+  padding: 4px 16px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  background-color: rgba(24, 34, 52, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(255, 255, 255, 0.74);
+  box-shadow: 0 2px 10px rgba(6, 12, 24, 0.24);
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+}
+
+/* 未激活赛段胶囊悬停态；启用时机：鼠标移入非当前赛段胶囊时生效。 */
+.stage-pill:hover:not(.is-active) {
+  background-color: rgba(64, 158, 255, 0.24);
+  border-color: #93c5fd;
+}
+
+/* 赛段胶囊激活态；启用时机：当前处于对应赛段（TRAINING / SWISS / KO）并带有 is-active 类时生效。 */
+.stage-pill.is-active {
+  color: #60a5fa;
+  background-color: rgba(24, 52, 92, 0.80);
+  border-color: #409eff;
+  box-shadow: 0 0 12px rgba(64, 158, 255, 0.36);
+}
+
+/* 单视图主面板默认隐藏；启用时机：4 个视图 section 未处于激活状态时隐藏。 */
+.view-panel {
+  display: none;
+}
+
+/* 当前激活视图面板显示；启用时机：JS switchTab() 为目标 panel 添加 is-active 类时生效。 */
+.view-panel.is-active {
+  display: block;
+}
+
+/* 队伍积分榜、赛程表与关键数据榜单共用的垂直居中基准已统一迁至 styles/boards.css，
+ * 三块数据面板使用相同的最大宽度、页边距与标题起点。 */
+
+/* 流动虚线动画定义；启用时机：被树状流程图高亮连线（.flow-edge.is-win-hl / .is-loss-hl）调用时运行。 */
+@keyframes pathFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+/* 进行中状态呼吸灯动画定义；启用时机：被 .live-dot 引用时循环运行。 */
+@keyframes livePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* 进行中场次绿色呼吸圆点；启用时机：赛程表中状态为 live 的场次状态徽章内生效。 */
+.live-dot {
+  animation: livePulse 1.5s ease-in-out infinite;
+}
+
+/* 跨页队伍高亮与队伍锁定交互样式已整体移除（原 .team-trigger 指针、.hl-item 过渡、
+ * body.has-team-focus 下的 .is-dimmed 淡化、.is-highlighted 描边光晕及 .is-team-active 队名变色）；
+ * 启用时机：不再启用，赛程表、队伍积分榜与关键数据榜单的队伍卡片/条目均保持静态样式。 */
+
+/* 左下角队徽水印定位与投影；启用时机：全局固定展示于视口左下角，不拦截鼠标事件。 */
+.pnx-watermark {
+  position: fixed;
+  left: 18px;
+  bottom: 16px;
+  z-index: 35;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: 0.88;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.65));
+}
+
+/* 弹窗全屏半透明毛玻璃遮罩；启用时机：仅保留的战队分析弹窗移除 hidden 并显示时生效（比赛分析弹窗已移除）。 */
+.modal-backdrop {
+  background-color: rgba(6, 12, 24, 0.64);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}

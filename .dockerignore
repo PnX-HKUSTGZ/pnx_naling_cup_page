@@ -1,0 +1,11 @@
+.git
+node_modules
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/uploads
+logs
+coverage
+ref1.*
+ref2.pdf
+*.log

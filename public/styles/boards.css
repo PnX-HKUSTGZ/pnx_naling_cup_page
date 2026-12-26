@@ -1,0 +1,56 @@
+/* ============================================================================
+ * 文件：styles/boards.css
+ * 用途：统一「赛程表」「队伍积分榜」「关键数据榜单」三块数据面板的版面网格：
+ *       相同最大宽度、左右边界、标题起始位置、响应式页边距与桌面端垂直居中基准。
+ *       三个面板都以 stats.css 的宽度基准（max-width:1760px）对齐，标题使用同一套
+ *       .stats-heading 样式；此文件只负责外框几何，不改变各自内部的数据与排序逻辑。
+ * 启用时机：在 stats.css 之后最后加载，三个数据视图中的任意一个激活时生效。
+ * ============================================================================ */
+
+#panel-schedule,
+#panel-standings,
+#panel-stats {
+  width: 100%;
+  max-width: 1760px;
+  margin: 0 auto;
+  padding: 82px 24px 24px;
+}
+
+@media (max-width: 1024px) {
+  #panel-schedule,
+  #panel-standings,
+  #panel-stats {
+    padding: 78px 18px 22px;
+  }
+}
+
+@media (max-width: 720px) {
+  #panel-schedule,
+  #panel-standings,
+  #panel-stats {
+    padding: 76px 12px 18px;
+  }
+
+  /* 手机端标题区只保留标题本身，使赛程表 / 积分榜的标题与内容面起点
+   * 同关键数据榜单完全一致（说明与统计计数在窄屏下不再另起一行占高）。 */
+  #panel-schedule .stats-heading-meta,
+  #panel-standings .stats-heading-meta {
+    display: none;
+  }
+}
+
+/* 平板及以上且视口高度充足时，三块数据面板使用同一垂直居中基准：
+ * 上/下内边距均为 72px，标题与面板内容作为整体居中，因此在同一视口下标题顶端位于同一水平线。
+ * 更矮或更窄的视口退回顶部对齐，仍保持相同水平边界。 */
+@media (min-width: 768px) and (min-height: 600px) {
+  #panel-schedule.is-active,
+  #panel-standings.is-active,
+  #panel-stats.is-active {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 100vh;
+    padding-top: 72px;
+    padding-bottom: 72px;
+  }
+}

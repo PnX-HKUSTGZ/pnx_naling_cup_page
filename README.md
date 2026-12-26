@@ -1,105 +1,74 @@
-# PnX 校内赛追踪平台
+# PnX 2027 纳灵杯 · 校内赛追踪平台
 
-一个无需 Docker 的单体比赛追踪应用，提供赛程、比赛结果、积分榜、队伍关键数据和后台录入接口。
+一个零第三方 npm 依赖的 Node.js + SQLite 单体比赛追踪应用，支持本地运行与 Docker 容器部署，提供深海蓝毛玻璃风格的公开赛程站与同风格管理后台。
 
-## 运行环境
+## 目录结构
 
-- Node.js 22 或更高版本（当前开发环境使用 Node.js 24）
-- Windows、Linux 或 macOS
-- SQLite 使用 Node.js 内置 `node:sqlite`，无需单独安装数据库服务
+- `public/`：公开前台（`/`）与同风格管理后台（`/admin`），零构建原生模块化静态资源
+  - `index.html`：树状赛程表（适应性训练 / 瑞士轮 / 淘汰赛）、赛程表（三日切换）、队伍积分榜（真实 Buchholz 对手分）、关键数据榜单（6 组 18 项指标）
+  - `admin.html`：工作台、比赛录分与 18 项明细录入、赛程拓扑与一键推进八强、队伍与队徽上传、规则与等级、临时覆盖与审计日志
+- `server/`：Node.js 24 原生 HTTP + `node:sqlite` 后端服务（鉴权、实时派生计算、队徽上传、审计与缓存）
+- `docs/api-contract.md`：前后端共享接口与数据口径契约
+- `reference/rm27/`：本届（RM27）赛事资料（规则手册、13 队名单、赛程 PDF），便于按届归档（如后续 `reference/rm28/`）
+- `data/`：运行时 SQLite 数据库与上传队徽目录（已由 `.gitignore` 排除，Docker 通过卷持久化）
 
-## 启动
+## 环境变量
+
+| 变量名 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `PORT` | `3000` | 服务监听端口 |
+| `ADMIN_USERNAME` | `admin` | 默认初始化管理员账号 |
+| `ADMIN_PASSWORD` | `pnx2027admin` | 默认初始化管理员密码（后台会提示修改默认密码） |
+| `DB_FILE` | `data/competition.db` | SQLite 数据库文件路径 |
+| `UPLOADS_DIR` | `data/uploads` | 上传静态文件根目录（队徽存入 `logos/` 子目录） |
+| `TZ` | `Asia/Shanghai` | 时区 |
+
+## 本地运行
+
+需要 Node.js 22+（推荐 Node.js 24）：
 
 ```bash
 npm start
 ```
 
-默认地址是 `http://localhost:3000`。首次启动会自动创建 `data/competition.db` 并写入演示赛事、12 支队伍、5 轮 30 场瑞士轮赛程和兑换等级。
-
-也可以显式执行种子脚本
-
-```bash
-npm run seed
-```
-
-种子脚本具有幂等性，检测到已有赛事后不会重复插入。需要重新生成演示库时，先停止服务并删除 `data/competition.db`，再运行 `npm run seed`。
-
-开发模式
+开发模式：
 
 ```bash
 npm run dev
 ```
 
-## 页面
-
-- `/` 赛事总览
-- `/schedule` 赛程图和直播式列表
-- `/standings` 队伍积分榜
-- `/metrics` 队伍关键数据
-- `/matches/:id` 比赛详情
-- `/admin` 后台操作入口
-
-## API
-
-公开接口
-
-- `GET /api/health`
-- `GET /api/events`
-- `GET /api/events/:eventId`
-- `GET /api/events/:eventId/schedule?stage=&group=`
-- `GET /api/events/:eventId/standings?stage=&group=`
-- `GET /api/events/:eventId/metrics?stage=`
-- `GET /api/matches/:matchId`
-
-后台接口（当前版本使用轻量的 operator 字段，后续可接入登录和角色权限）
-
-- `POST /api/admin/matches/:matchId/result`
-- `POST /api/admin/matches/:matchId/exchange`
-- `POST /api/admin/levels`
-- `POST /api/admin/overrides`
-- `POST /api/admin/recompute`
-- `GET /api/admin/audit`
-
-所有公开派生值由原始比赛结果、兑换记录、等级设置和有效覆盖计算得到。`calculation_cache` 只负责加速，不能作为事实来源。
-
-## 前端构建
+独立执行种子初始化（幂等）：
 
 ```bash
-npm run build:web
+npm run seed
 ```
 
-构建产物会输出到根目录 `public/`，由同一个 Node 进程提供。
-
-## 快速验收
-
-启动服务后，在另一个终端执行
+自动化冒烟测试（使用隔离测试库与临时上传目录）：
 
 ```bash
 npm test
 ```
 
-测试脚本会检查健康接口、赛事、赛程、积分榜、关键数据、比赛详情、结果录入、兑换录入、临时覆盖、重算和审计日志。
+## Docker 部署
 
-## 数据目录
-
-- `data/competition.db` SQLite 数据库
-- `server/schema.sql` 表结构
-- `server/seed.js` 演示种子
-- `reference/` 规则手册、赛程和队伍名单
-
-运行时数据库、日志和构建产物已在 `.gitignore` 中排除。生产部署只需复制项目目录，安装 Node.js 后运行 `npm start`。建议定期备份 `data/competition.db`，重大规则变更前先复制一份数据库文件。
-
-## 赛制说明
-
-种子数据按当前校内赛资料建立，包含 12 支名单队伍和 5 轮瑞士轮。资料中存在“13 队”与名单“12 队”的冲突，正式发布前需在后台确认最终队伍数量并重新校验轮空与场次。
-
-当前积分计算使用胜 2 分、平 1 分、负 0 分。正式比赛结果使用 `resultStatus=official` 才进入积分榜。比赛处于 live 或 pending_review 时只用于预览。
-
-前端静态资源构建
+容器内部监听 `3000`，默认映射宿主机 `6054` 端口（对接 FRP 公网域名 `https://competition.hkustgzpnx.com/`）：
 
 ```bash
-npm run build:web
+mkdir -p data/uploads/logos
+docker compose up -d --build
 ```
 
-该命令将 React/Vite 构建结果输出到根目录 `public/`，由 Node 服务直接提供。
+查看状态与健康检查：
 
+```bash
+docker compose ps
+curl http://127.0.0.1:6054/api/health
+```
+
+## 核心计算与数据规则
+
+- 适应性训练（`12-27`，13 场 BO1）不计入瑞士轮积分榜。
+- 瑞士轮（`12-28`，5 轮 30 场 BO1 + 轮空）仅统计 `result_status = 'official'` 的比赛：胜 2 分、平 1 分、负 0 分；轮空队伍在当轮存在正式完赛场次时计 1 分（不计净胜分）。
+- **对手分**采用真实 Buchholz 口径（已正式完赛对手的瑞士轮总积分之和）。
+- 默认排序：`积分 DESC → 对手分 DESC → 净胜分 DESC → 累计得分 DESC → 视觉最高等级 DESC → 队名 ASC`。
+- 18 项关键数据指标均由后端从 `match_team_stats`（`official` 场次）实时聚合计算，所有手动覆盖通过软删除实现可撤销。

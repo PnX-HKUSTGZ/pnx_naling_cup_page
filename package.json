@@ -7,8 +7,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "seed": "node server/seed.js",
-    "test": "node server/smoke-test.js",
-    "build:web": "npm --prefix web run build"
+    "test": "node server/smoke-test.js"
   },
   "engines": {
     "node": ">=22"

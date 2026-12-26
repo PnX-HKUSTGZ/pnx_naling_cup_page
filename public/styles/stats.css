@@ -1,0 +1,778 @@
+/* ============================================================================
+ * 文件：styles/stats.css
+ * 用途：定义 Tab 4「队伍关键数据榜单」的横向多指标对比表。
+ *       版式参考 RoboMaster 直播页「机器人关键数据」：
+ *       两级表头 + 固定排名/战队列 + 可横向滚动的指标列 + 金色榜首行；
+ *       不包含兵种筛选、搜索框或旧版指标切换胶囊。
+ * 启用时机：在 bracket.css 之后第 6 个加载，仅作用于 #panel-stats 内部。
+ * ============================================================================ */
+
+/* 榜单主面板的宽度、页边距与垂直居中基准统一由 styles/boards.css 提供；
+ * 这里只定义关键数据榜单自己的标题层级、表格与滚动区。 */
+
+/* ============================================================
+   标题区与右侧提示
+   用途：延续全站数据视图的标题层级，同时明确「以战队为单位」和当前指标规模。
+   启用时机：#panel-stats 显示时始终生效。
+============================================================ */
+.stats-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 28px;
+  margin-bottom: 14px;
+}
+
+.stats-heading-main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.stats-heading-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stats-heading-accent {
+  width: 4px;
+  height: 18px;
+  flex: 0 0 auto;
+  border-radius: 2px;
+  background-color: #f87171;
+  box-shadow: 0 0 12px rgba(248, 113, 113, 0.42);
+}
+
+.stats-heading h2 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.015em;
+}
+
+.stats-heading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px 12px;
+  padding-bottom: 1px;
+  color: #9bb2cd;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.stats-sort-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(125, 170, 220, 0.2);
+  border-radius: 9999px;
+  background-color: rgba(16, 35, 58, 0.56);
+  color: #a9bed8;
+  font-size: 11.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.stats-sort-hint svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: #60a5fa;
+}
+
+/* ============================================================
+   表格外框、滚动区域与右侧渐隐提示
+   用途：在深蓝毛玻璃体系内还原参考表的整块深色数据面板；
+         固定表头方便在 13 行数据内纵向浏览，横向滚动展示全部 18 项指标。
+   启用时机：表格渲染后始终生效；滚动到最右端时渐隐提示自动淡出。
+============================================================ */
+.stats-board {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(148, 176, 208, 0.2);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(10, 25, 44, 0.92), rgba(8, 20, 37, 0.95));
+  box-shadow: 0 18px 56px rgba(1, 6, 16, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(12px) saturate(1.08);
+  -webkit-backdrop-filter: blur(12px) saturate(1.08);
+}
+
+.stats-scroll-shell {
+  position: relative;
+}
+
+/* 右侧渐隐遮罩：提示还有更多指标列；滚动到底后由 JS 添加 .is-at-end 淡出。 */
+.stats-scroll-shell::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 10px;
+  z-index: 30;
+  width: 38px;
+  border-top-right-radius: 10px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(8, 21, 38, 0), rgba(8, 21, 38, 0.94) 78%);
+  opacity: 1;
+  transition: opacity 0.2s ease;
+}
+
+.stats-scroll-shell.is-at-end::after {
+  opacity: 0;
+}
+
+.stats-table-scroll {
+  position: relative;
+  /* 底部为左下角固定队徽水印预留安全区，避免表格脚注被水印遮挡。 */
+  height: clamp(340px, calc(100vh - 287px), 774px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(132, 164, 198, 0.64) rgba(7, 18, 33, 0.82);
+}
+
+.stats-table-scroll:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.88);
+  outline-offset: -2px;
+}
+
+.stats-table-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.stats-table-scroll::-webkit-scrollbar-track {
+  background: rgba(7, 18, 33, 0.86);
+}
+
+.stats-table-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(7, 18, 33, 0.86);
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(159, 188, 219, 0.72), rgba(105, 140, 178, 0.72));
+}
+
+.stats-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(190, 215, 240, 0.86), rgba(129, 166, 204, 0.86));
+}
+
+.stats-table-scroll::-webkit-scrollbar-corner {
+  background: rgba(7, 18, 33, 0.86);
+}
+
+/* ============================================================
+   表格骨架与列宽
+   列宽和固定列偏移共用同一组变量，保证横向滚动时排名、战队列严丝合缝。
+   基准总宽 = 58 + 236 + 120 × 18 = 2454px。
+============================================================ */
+.stats-table {
+  --stats-rank-col-w: 58px;
+  --stats-team-col-w: 236px;
+  --stats-metric-col-w: 120px;
+
+  width: 2454px;
+  margin-top: -4px;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  table-layout: fixed;
+  color: #f1f6fc;
+  font-family: inherit;
+}
+
+.stats-col--rank {
+  width: var(--stats-rank-col-w);
+}
+
+.stats-col--team {
+  width: var(--stats-team-col-w);
+}
+
+.stats-col--metric {
+  width: var(--stats-metric-col-w);
+}
+
+.stats-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* ============================================================
+   表头：吸顶 + 指标分组带 + 可点击指标列
+   参考表的表头为整块深色区域，当前排序列底色提亮；这里在两级表头中
+   让分组带与二级列同时高亮，并用细蓝线标识当前排序指标。
+============================================================ */
+.stats-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.stats-head-row--groups .stats-group-head {
+  height: 34px;
+  padding: 0 8px;
+  border-top: 1px solid rgba(180, 210, 240, 0.08);
+  border-bottom: 1px solid rgba(6, 18, 34, 0.6);
+  background-color: var(--stats-group-bg, #10243c);
+  color: #9bb2cc;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-align: center;
+  white-space: nowrap;
+  /* 4px 下方投影补住 border-spacing 的透明缝隙，避免吸顶时透出滚动内容。 */
+  box-shadow: 0 4px 0 0 var(--stats-group-bg, #10243c);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.stats-head-row--groups .stats-group-head.is-sorted-group {
+  --stats-group-bg: #1f3b5c;
+  color: #e6f2ff;
+  box-shadow: 0 4px 0 0 var(--stats-group-bg), inset 0 -2px 0 #60a5fa;
+}
+
+.stats-head-row--metrics .stats-th--metric {
+  height: 48px;
+  padding: 0;
+  border-top: 1px solid rgba(160, 194, 230, 0.1);
+  border-bottom: 1px solid rgba(160, 194, 230, 0.12);
+  background-color: var(--stats-th-bg, #12273f);
+  box-shadow: 0 4px 0 0 var(--stats-th-bg, #12273f);
+  text-align: center;
+  vertical-align: middle;
+  transition: background-color 0.18s ease;
+}
+
+.stats-head-row--metrics .stats-th--metric:hover {
+  --stats-th-bg: #192f49;
+}
+
+.stats-head-row--metrics .stats-th--metric.is-sorted {
+  --stats-th-bg: #223c59;
+  border-top-color: rgba(96, 165, 250, 0.48);
+  border-bottom-color: rgba(96, 165, 250, 0.48);
+  box-shadow: 0 4px 0 0 var(--stats-th-bg), inset 0 2px 0 #60a5fa;
+}
+
+.stats-sort-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #bcd0e5;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.stats-th--metric:hover .stats-sort-btn {
+  color: #f2f8ff;
+}
+
+.stats-th--metric.is-sorted .stats-sort-btn {
+  color: #ffffff;
+}
+
+.stats-sort-btn:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: -4px;
+  border-radius: 4px;
+}
+
+.stats-sort-label {
+  display: inline-block;
+  pointer-events: none;
+}
+
+.stats-sort-icon {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  width: 11px;
+  height: 11px;
+  color: #7dd3fc;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-54%);
+  transition: opacity 0.18s ease;
+}
+
+.stats-th--metric:hover .stats-sort-icon {
+  opacity: 0.5;
+}
+
+.stats-th--metric.is-sorted .stats-sort-icon {
+  opacity: 1;
+}
+
+/* 排名、战队两列跨表头两行，固定在左侧；横向滚动时仍能看清对应战队。 */
+.stats-th--rank,
+.stats-td--rank {
+  position: sticky;
+  left: 0;
+}
+
+.stats-th--team,
+.stats-td--team {
+  position: sticky;
+  left: var(--stats-rank-col-w);
+}
+
+.stats-th--rank,
+.stats-th--team {
+  z-index: 22;
+  background-color: #10243c;
+  color: #b8cce3;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  vertical-align: middle;
+  border-bottom: 1px solid rgba(145, 179, 215, 0.12);
+}
+
+.stats-th--rank {
+  letter-spacing: 0.06em;
+}
+
+.stats-th--team {
+  padding: 0 16px;
+  text-align: left;
+  letter-spacing: 0.03em;
+  box-shadow: 12px 0 18px -14px rgba(1, 7, 16, 0.82);
+}
+
+/* ============================================================
+   数据行
+   普通行使用参考站的深灰蓝底；榜首行使用金色 → 深蓝的整行渐变，
+   数值保持无衬线、等宽数字，方便横向扫读。
+============================================================ */
+.stats-row {
+  height: 60px;
+}
+
+.stats-td {
+  height: 60px;
+  padding: 0 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.045);
+  border-bottom: 1px solid rgba(4, 12, 25, 0.28);
+  background-color: #1e3049;
+  color: #f3f7fc;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums lining-nums;
+  transition: background-color 0.16s ease;
+}
+
+.stats-td--rank {
+  z-index: 4;
+  padding: 0;
+  color: #d6e3f2;
+  font-size: 13.5px;
+  font-weight: 700;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.025);
+}
+
+.stats-td--team {
+  z-index: 4;
+  padding: 0 14px;
+  color: inherit;
+  font-weight: inherit;
+  text-align: left;
+  box-shadow: 12px 0 16px -12px rgba(0, 0, 0, 0.68), inset -1px 0 0 rgba(255, 255, 255, 0.035);
+}
+
+.stats-row:not(.stats-row--leader):hover .stats-td {
+  background-color: #243b57;
+}
+
+.stats-value {
+  display: inline-block;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* 榜首行：整行金色渐变；普通单元格透明以透出 tr 渐变，固定列使用一致的纯金色无缝衔接。 */
+.stats-row--leader {
+  height: 62px;
+  background: linear-gradient(
+    90deg,
+    #b39f76 0%,
+    #b39f76 28%,
+    #a5946f 37%,
+    #897b62 47%,
+    #676153 57%,
+    #3e4754 69%,
+    #263950 82%,
+    #1b2e46 100%
+  );
+}
+
+.stats-row--leader .stats-td {
+  height: 62px;
+  border-color: transparent;
+  background-color: transparent;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.stats-row--leader .stats-td--rank,
+.stats-row--leader .stats-td--team {
+  background-color: #b39f76;
+}
+
+.stats-row--leader .stats-td--team {
+  box-shadow: none;
+}
+
+.stats-row--leader .stats-value {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.stats-row--leader .stats-td--rank {
+  font-size: 14px;
+}
+
+/* ============================================================
+   队伍信息
+   复用 team-card.js 的 renderTeamLogo()：未配置图片时显示代码前两位占位徽章，
+   与赛程表/积分榜的队徽接口保持一致。
+============================================================ */
+.stats-team {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+}
+
+.stats-team-logo {
+  flex: 0 0 auto;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  font-size: 10px;
+  box-shadow: inset 0 0 0 2px rgba(30, 41, 59, 0.16), 0 4px 10px rgba(3, 10, 22, 0.3);
+}
+
+.stats-team-logo-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: 2px solid rgba(226, 232, 240, 0.92);
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e2e8f0 72%, #94a3b8 100%);
+  color: #1e293b;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.stats-team-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.stats-team-name,
+.stats-team-code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stats-team-name {
+  color: #f8fbff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.28;
+}
+
+.stats-team-code {
+  color: #8fa8c4;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.18;
+  letter-spacing: 0.085em;
+}
+
+.stats-row--leader .stats-team-name {
+  color: #ffffff;
+}
+
+.stats-row--leader .stats-team-code {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.stats-row--leader .stats-team-logo {
+  border-color: rgba(255, 255, 255, 0.94);
+  box-shadow: inset 0 0 0 2px rgba(30, 41, 59, 0.16), 0 4px 10px rgba(61, 45, 20, 0.25);
+}
+
+/* ============================================================
+   脚注与滚动提示
+   参考站在表格下方给出数据说明；本页面将说明和横向滚动提示合并到面板底部。
+============================================================ */
+.stats-board-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 18px;
+  padding: 10px 16px 11px;
+  border-top: 1px solid rgba(143, 177, 214, 0.12);
+  background-color: rgba(7, 18, 33, 0.62);
+  color: #7f98b6;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.stats-footnote-note {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.stats-footnote-mark {
+  flex: 0 0 auto;
+  color: #e7c98c;
+  font-weight: 700;
+}
+
+.stats-scroll-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #8ba6c5;
+  white-space: nowrap;
+}
+
+.stats-scroll-tip svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: #60a5fa;
+}
+
+/* ============================================================
+   响应式
+   中等屏幕收窄固定列与指标列；手机端分行标题与提示，并缩小列宽和行高，
+   保持「排名 + 战队」约 184px 的吸附区，仍留出至少一整列指标可读。
+============================================================ */
+@media (max-width: 1024px) {
+  .stats-heading h2 {
+    font-size: 19px;
+  }
+
+  .stats-table {
+    --stats-rank-col-w: 54px;
+    --stats-team-col-w: 214px;
+    --stats-metric-col-w: 116px;
+
+    width: 2356px;
+  }
+}
+
+@media (max-width: 720px) {
+  .stats-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .stats-heading h2 {
+    font-size: 18px;
+  }
+
+  .stats-heading-meta {
+    justify-content: flex-start;
+    gap: 6px 10px;
+    padding-bottom: 0;
+    font-size: 11px;
+  }
+
+  .stats-sort-hint {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .stats-sort-hint svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .stats-table {
+    --stats-rank-col-w: 42px;
+    --stats-team-col-w: 142px;
+    --stats-metric-col-w: 112px;
+
+    width: 2200px;
+  }
+
+  .stats-table-scroll {
+    height: clamp(240px, calc(100vh - 302px), 640px);
+  }
+
+  .stats-scroll-shell::after {
+    bottom: 9px;
+    width: 26px;
+  }
+
+  .stats-head-row--groups .stats-group-head {
+    height: 32px;
+    padding: 0 6px;
+    font-size: 11px;
+    letter-spacing: 0.045em;
+  }
+
+  .stats-head-row--metrics .stats-th--metric {
+    height: 47px;
+  }
+
+  .stats-sort-btn {
+    min-height: 45px;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+
+  .stats-sort-icon {
+    right: 1px;
+    width: 10px;
+    height: 10px;
+  }
+
+  .stats-th--rank,
+  .stats-th--team {
+    font-size: 11.5px;
+  }
+
+  .stats-th--team {
+    padding: 0 10px;
+  }
+
+  .stats-row {
+    height: 56px;
+  }
+
+  .stats-td {
+    height: 56px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .stats-td--team {
+    padding: 0 9px 0 10px;
+  }
+
+  .stats-row--leader,
+  .stats-row--leader .stats-td {
+    height: 58px;
+  }
+
+  .stats-team {
+    gap: 8px;
+  }
+
+  .stats-team-logo,
+  .stats-team-logo-fallback {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    font-size: 9px;
+  }
+
+  .stats-team-logo {
+    border-width: 1.5px;
+  }
+
+  .stats-team-name {
+    font-size: 12.5px;
+  }
+
+  .stats-team-code {
+    font-size: 9px;
+    letter-spacing: 0.06em;
+  }
+
+  .stats-value {
+    font-size: 13px;
+  }
+
+  .stats-row--leader .stats-td--rank {
+    font-size: 13px;
+  }
+
+  .stats-board-footer {
+    gap: 5px 12px;
+    padding: 9px 12px;
+
+    font-size: 10.5px;
+  }
+
+  .stats-scroll-tip {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 380px) {
+  .stats-table-scroll {
+    height: clamp(220px, calc(100vh - 320px), 640px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-group-head,
+  .stats-th--metric,
+  .stats-sort-btn,
+  .stats-sort-icon,
+  .stats-td,
+  .stats-scroll-shell::after {
+    transition: none;
+  }
+}

@@ -1,0 +1,147 @@
+/* ============================================================================
+ * 文件：styles/base.css
+ * 用途：定义全局 CSS 变量、基础盒模型重置、等宽数字工具类、全屏氛围背景层与全局滚动条样式。
+ * 启用时机：页面首屏加载时作为第 1 个样式表引入，全程全局生效。
+ * ============================================================================ */
+
+:root {
+  /* 页面深海蓝基础底色（对齐参考站 --app-canvas: #061321）；启用时机：背景图透明混合及加载前底色全局生效。 */
+  --bg-base: #061321;
+  /* 第 1 层毛玻璃底色（极浅透明）；启用时机：作为层级参考变量保留供组件复用。 */
+  --glass-l1: rgba(20, 31, 52, 0.42);
+  /* 第 2 层毛玻璃底色（内容卡片用）；启用时机：被 .scut-card 引用时在数据视图卡片上生效。 */
+  --glass-l2: rgba(22, 34, 58, 0.66);
+  /* 第 3 层毛玻璃底色（深层容器备用）；启用时机：作为层级参考变量保留。 */
+  --glass-l3: rgba(18, 28, 48, 0.80);
+  /* 第 4 层毛玻璃底色（弹窗/下拉菜单用）；启用时机：被 .scut-modal-glass 引用时在弹窗与下拉菜单生效（底部队伍浮窗已移除）。 */
+  --glass-l4: rgba(13, 21, 38, 0.90);
+  /* 弱描边颜色；启用时机：顶部导航玻璃容器、卡片边框等默认描边场景全局生效。 */
+  --border-subtle: rgba(255, 255, 255, 0.13);
+  /* 强描边颜色；启用时机：作为强调边框参考变量保留。 */
+  --border-strong: rgba(255, 255, 255, 0.24);
+  /* 主品牌蓝色；启用时机：激活态按钮、高亮提示及主视觉强调变量。 */
+  --blue-primary: #409eff;
+  /* 亮蓝发光强调色（保留的配色语义变量）；启用时机：队伍聚焦高亮样式已移除，当前仅作配色参考保留。 */
+  --blue-glow: #38bdf8;
+  /* 红方语义色；启用时机：对局红方标识语义参考变量。 */
+  --red-side: #ef4444;
+  /* 蓝方语义色；启用时机：对局蓝方标识语义参考变量。 */
+  --blue-side: #3b82f6;
+  /* 金色强调色；启用时机：冠军/轮空/重点节点语义参考变量。 */
+  --gold-accent: #f59e0b;
+  /* 进行中绿色语义色；启用时机：进行中场次状态点语义参考变量。 */
+  --green-live: #4ade80;
+}
+
+/* 统一盒模型为 border-box；启用时机：全局所有元素始终生效。 */
+* {
+  box-sizing: border-box;
+}
+
+/* 文档根节点底色；启用时机：全局底层画布色（对齐参考站 #061321），与 opacity: 0.5 的背景图混合暗化。 */
+html {
+  background-color: var(--bg-base);
+}
+
+/* 文档根节点与 body 基础排版；body 保持透明以免遮盖负 z-index 的 .arena-bg-layer 背景层。 */
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  color: #f1f5f9;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* 保持 body 背景透明；启用时机：确保 z-index 为负的赛场大图背景层与暗化遮罩层完整透出。 */
+body {
+  background-color: transparent;
+}
+
+/* 等宽数字排版类；启用时机：挂载在比分、时间、排名、缩放比例、统计数值等需要列对齐的元素上时生效。 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   全屏赛场背景层（对齐参考站 #061321 底色 + 高清大图 opacity: 0.5）
+   用途：在最底层铺满 PNX 赛场大图，让所有视图共用统一背景氛围。
+   启用时机：页面加载后固定铺满视口（z-index: -3），全局始终生效。
+============================================================ */
+.arena-bg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -3;
+  background-color: #061321;
+  overflow: hidden;
+}
+
+/* 背景图片渲染规则；启用时机：背景图加载后铺满视口（object-fit: cover），树状赛程表下保持清晰无多余滤镜。 */
+.arena-bg-layer img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0.5;
+  transform: none;
+  filter: none;
+  transition: filter 0.3s ease, opacity 0.3s ease;
+  pointer-events: none;
+}
+
+/* 数据视图背景图轻度柔化；启用时机：切换到「赛程表 / 队伍积分榜 / 关键数据榜单」时，body 含 view-data-blur 类后生效，保留背景辨识度同时提升数据可读性。 */
+body.view-data-blur .arena-bg-layer img {
+  filter: blur(4px);
+  opacity: 0.42;
+}
+
+/* 背景叠加遮罩层；启用时机：树状赛程表下保持完全透明以透出高清大图，数据视图下补充轻度毛玻璃压暗。 */
+.arena-bg-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: transparent;
+  transition: backdrop-filter 0.3s ease, background 0.3s ease;
+}
+
+/* 数据视图背景遮罩与柔和毛玻璃；启用时机：body 拥有 view-data-blur 类（非树状赛程表视图）时生效。 */
+body.view-data-blur .arena-bg-vignette {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  background: rgba(6, 19, 33, 0.34);
+}
+
+/* 隐藏原生滚动条工具类（WebKit）；启用时机：挂载在顶部横向滚动的赛段胶囊栏、主导航栏等容器上时生效。 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 隐藏原生滚动条工具类（IE/Edge/Firefox）；启用时机：同上，跨浏览器隐藏滚动条外观但保留滚动能力。 */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 全局自定义滚动条宽度与高度；启用时机：所有未使用 .no-scrollbar 或自定义隐藏规则的可滚动区域生效。 */
+::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+/* 全局滚动条轨道样式；启用时机：可滚动区域出现滚动条时生效。 */
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+/* 全局滚动条滑块样式；启用时机：可滚动区域出现滚动条时生效。 */
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.38);
+  border-radius: 9999px;
+}
+
+/* 全局滚动条滑块悬停高亮；启用时机：鼠标悬停在滑块上时生效。 */
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.62);
+}

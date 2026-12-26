@@ -1,75 +1,264 @@
-import { db, migrate, audit, parseJson, json, now } from './db.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { URL } from 'node:url';
+import { db, migrate, audit, parseJson, now } from './db.js';
+import { seedIfEmpty } from './seed.js';
+import {
+  ensureDefaultAdmin, verifyPassword, createSession, getSessionUser, deleteSession,
+  changePassword, setSessionCookie, clearSessionCookie, publicUser
+} from './auth.js';
+import {
+  STATS_GROUPS, computeDataVersion, buildPublicSnapshot, buildStandings, buildTeamStats,
+  buildBracket, buildSchedule, advanceKoFromStandings, advanceKoFromMatch, generateSwissRound, recomputeAndCache
+} from './calculator.js';
 
 migrate();
-const root = path.resolve(import.meta.dirname, '..');
-const publicDir = path.join(root, 'public');
-const PORT = Number(process.env.PORT || 3000);
-
-function seedIfEmpty() {
-  if (db.prepare('SELECT id FROM events LIMIT 1').get()) return;
-  const event = db.prepare(`INSERT INTO events(year,name,venue,status,scoring_rule_version) VALUES(?,?,?,?,?)`).run(2026, 'PnX 校内赛', '校内赛场馆', 'published', 'swiss-v1');
-  const eventId = Number(event.lastInsertRowid);
-  const stage = db.prepare(`INSERT INTO stages(event_id,type,name,order_no,group_code,rules_json) VALUES(?,?,?,?,?,?)`).run(eventId, 'swiss', '瑞士轮', 1, 'A', JSON.stringify({ rounds: 5, advance: 8, winPoints: 2, drawPoints: 1, byePoints: 1 }));
-  const stageId = Number(stage.lastInsertRowid);
-  db.prepare(`INSERT INTO stages(event_id,type,name,order_no,group_code,rules_json) VALUES(?,?,?,?,?,?)`).run(eventId, 'knockout', '八强淘汰', 2, null, JSON.stringify({ formats: ['BO3','BO5'] }));
-  const names = ['0026','goooo','一点都队','广告招租组','嘎嘎嘎嘎','AAARM冠军批发','Flash','^_^','Axiom','Amadeus','康神开播','代码写不队'];
-  const ids=[]; const it=db.prepare(`INSERT INTO teams(event_id,code,name,school,short_name,seed) VALUES(?,?,?,?,?,?)`);
-  names.forEach((name,i)=>ids.push(Number(it.run(eventId,name,name,'PnX 校内队',name,i+1).lastInsertRowid)));
-  const lv=[['L1','固定',1,1],['L2','随机固定',2,1.25],['L3','均匀移动',3,1.75],['L4','随机移动',4,2.25]];
-  const il=db.prepare(`INSERT INTO levels(event_id,stage_id,code,name,order_no,multiplier,threshold) VALUES(?,?,?,?,?,?,?)`); lv.forEach(x=>il.run(eventId,stageId,...x));
-  const im=db.prepare(`INSERT INTO matches(event_id,stage_id,group_code,round_no,match_no,scheduled_at,field,format,red_team_id,blue_team_id) VALUES(?,?,?,?,?,?,?,?,?,?)`);
-  let no=1; for(let round=1;round<=5;round++) for(let m=0;m<6;m++){const a=(m*2+round-1)%ids.length,b=(a+1)%ids.length;const dt=new Date(Date.UTC(2026,11,28,8+(round-1)*2+Math.floor(m/3),(m%3)*20));im.run(eventId,stageId,'A',round,no++,dt.toISOString(),`场地${(m%3)+1}`,'BO1',ids[a],ids[b]);}
-  audit('seed','event',eventId,null,{eventId,teams:names.length,matches:30});
-}
 seedIfEmpty();
+ensureDefaultAdmin();
 
-const q = (sql, params=[]) => db.prepare(sql).all(...params);
-const one = (sql, params=[]) => db.prepare(sql).get(...params);
-const run = (sql, params=[]) => db.prepare(sql).run(...params);
-const hash = (value) => crypto.createHash('sha1').update(JSON.stringify(value)).digest('hex');
+const root = path.resolve(import.meta.dirname, '..');
+const publicDir = path.resolve(root, 'public');
+const uploadsDir = path.resolve(process.env.UPLOADS_DIR || path.join(root, 'data', 'uploads'));
+const logosDir = path.join(uploadsDir, 'logos');
+fs.mkdirSync(logosDir, { recursive: true });
+const PORT = Number(process.env.PORT || 3000);
+const MAX_JSON_BYTES = 12 * 1024 * 1024;
 
-function eventIdFrom(reqPath) { const m=reqPath.match(/^\/api\/events\/(\d+)/); return m?Number(m[1]):1; }
-function getCanonicalResult(matchId) { return one(`SELECT * FROM match_results WHERE match_id=? AND is_canonical=1`, [matchId]); }
-function getOverrides(eventId, entityType, entityId) { return q(`SELECT * FROM overrides WHERE event_id=? AND entity_type=? AND entity_id=? AND deleted_at IS NULL AND (valid_from IS NULL OR valid_from<=?) AND (valid_to IS NULL OR valid_to>=?) ORDER BY priority DESC, id DESC`, [eventId,entityType,entityId,now(),now()]); }
-function applyOverrides(row,eventId,type,id) { const out={...row}; for(const o of getOverrides(eventId,type,id)){ try { out[o.field_path]=JSON.parse(o.override_value); } catch { out[o.field_path]=o.override_value; } out.isOverridden=true; } return out; }
-function standings(eventId, stageId, groupCode) {
-  const teams=q(`SELECT * FROM teams WHERE event_id=? AND status='active' ORDER BY seed`,[eventId]);
-  const matches=q(`SELECT m.*,r.red_score,r.blue_score,r.winner_team_id,r.result_status FROM matches m LEFT JOIN match_results r ON r.match_id=m.id AND r.is_canonical=1 WHERE m.event_id=? AND (? IS NULL OR m.stage_id=?) AND (? IS NULL OR m.group_code=?)`,[eventId,stageId??null,stageId??null,groupCode??null,groupCode??null]);
-  const map=new Map(teams.map(t=>[t.id,{teamId:t.id,team:t,played:0,wins:0,draws:0,losses:0,byes:0,points:0,scoreFor:0,scoreAgainst:0,opponentScore:0,exchangeTotal:0,maxExchangeLevel:0,form:[]} ]));
-  for(const m of matches){ if(!m.result_status || m.result_status!=='official') continue; const red=map.get(m.red_team_id), blue=map.get(m.blue_team_id); if(!red||!blue) continue; red.played++;blue.played++; red.scoreFor+=m.red_score;red.scoreAgainst+=m.blue_score;blue.scoreFor+=m.blue_score;blue.scoreAgainst+=m.red_score; if(Number(m.red_score)===Number(m.blue_score)){red.draws++;blue.draws++;red.points++;blue.points++;red.form.push('D');blue.form.push('D')} else if(Number(m.red_score)>Number(m.blue_score)){red.wins++;blue.losses++;red.points+=2;red.form.push('W');blue.form.push('L')} else {blue.wins++;red.losses++;blue.points+=2;blue.form.push('W');red.form.push('L')} }
-  // Opponent score follows Buchholz-style scoring: sum each opponent's match points.
-  for(const m of matches){ if(!m.result_status || m.result_status!=='official') continue; const red=map.get(m.red_team_id), blue=map.get(m.blue_team_id); if(red&&blue){ red.opponentScore += blue.points; blue.opponentScore += red.points; } }
-  for(const x of map.values()){const ex=q(`SELECT e.total_value,l.order_no FROM exchanges e LEFT JOIN levels l ON l.id=e.level_id WHERE e.match_id IN (SELECT id FROM matches WHERE event_id=? AND (? IS NULL OR stage_id=?)) AND e.team_id=? AND e.status IN ('verified','locked')`,[eventId,stageId??null,stageId??null,x.teamId]); x.exchangeTotal=ex.reduce((s,e)=>s+Number(e.total_value||0),0); x.maxExchangeLevel=ex.reduce((s,e)=>Math.max(s,Number(e.order_no||0)),0); x.diff=x.scoreFor-x.scoreAgainst; }
-  return [...map.values()].sort((a,b)=>b.points-a.points || b.opponentScore-a.opponentScore || b.diff-a.diff || b.scoreFor-a.scoreFor || b.maxExchangeLevel-a.maxExchangeLevel || String(a.team.name).localeCompare(String(b.team.name))).map((x,i)=>({...x,rank:i+1}));
+const q = (sql, params = []) => db.prepare(sql).all(...params);
+const one = (sql, params = []) => db.prepare(sql).get(...params);
+const run = (sql, params = []) => db.prepare(sql).run(...params);
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.gif': 'image/gif', '.ico': 'image/x-icon',
+  '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2'
+};
+const LOGO_EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/gif': 'gif' };
+
+function send(res, status, payload, headers = {}) {
+  if (res.writableEnded) return;
+  const body = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  res.writeHead(status, {
+    'content-type': typeof payload === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
+    'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,PATCH,PUT,DELETE,OPTIONS',
+    'access-control-allow-headers': 'content-type, authorization', ...headers
+  });
+  res.end(body);
 }
-function metrics(eventId, stageId) { return standings(eventId,stageId).map(x=>({...x,winRate:x.played?Number((x.wins/x.played*100).toFixed(1)):0,avgOpponentScore:x.played?Number((x.opponentScore/x.played).toFixed(2)):0,avgScore:x.played?Number((x.scoreFor/x.played).toFixed(2)):0,netScore:x.diff})); }
-function send(res,status,data,headers={}) { const body=JSON.stringify(data); res.writeHead(status,{'content-type':'application/json; charset=utf-8','access-control-allow-origin':'*',...headers});res.end(body); }
-async function body(req){let s='';for await(const c of req)s+=c;try{return s?JSON.parse(s):{}}catch{return {}}}
-function serveStatic(req,res){ let p=decodeURIComponent(new URL(req.url,'http://localhost').pathname); if(p==='/'||p==='/index.html')p='/index.html'; let f=path.join(publicDir,p); if(!f.startsWith(publicDir)) return send(res,403,{error:'forbidden'}); if(!fs.existsSync(f)||fs.statSync(f).isDirectory()){ if(!path.extname(p)) { f=path.join(publicDir,'index.html'); } else { return send(res,404,{error:'not found'}); } } const ext=path.extname(f); const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png'};res.writeHead(200,{'content-type':types[ext]||'application/octet-stream'});fs.createReadStream(f).pipe(res); }
 
-const server=http.createServer(async(req,res)=>{ try { const url=new URL(req.url,'http://localhost'); const p=url.pathname; if(req.method==='OPTIONS'){res.writeHead(204,{'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,PATCH,OPTIONS','access-control-allow-headers':'content-type'});return res.end();}
-  if(!p.startsWith('/api/')) return serveStatic(req,res);
-  if(req.method==='GET'&&p==='/api/health') return send(res,200,{ok:true,time:now()});
-  if(req.method==='GET'&&p==='/api/events') return send(res,200,q('SELECT * FROM events ORDER BY year DESC,id DESC'));
-  if(req.method==='GET'&&/^\/api\/events\/\d+$/.test(p)){const id=eventIdFrom(p);const e=one('SELECT * FROM events WHERE id=?',[id]);if(!e)return send(res,404,{error:'event not found'});e.stages=q('SELECT * FROM stages WHERE event_id=? ORDER BY order_no',[id]).map(s=>({...s,rules:parseJson(s.rules_json)}));return send(res,200,e);}
-  if(req.method==='GET'&&p.match(/^\/api\/events\/\d+\/schedule$/)){const id=eventIdFrom(p);const stageId=url.searchParams.get('stage')?Number(url.searchParams.get('stage')):null;const group=url.searchParams.get('group');let rows=q(`SELECT m.*, rt.name red_name,rt.short_name red_short_name,rt.logo_url red_logo,bt.name blue_name,bt.short_name blue_short_name,bt.logo_url blue_logo,r.red_score,r.blue_score,r.winner_team_id,r.result_status FROM matches m JOIN teams rt ON rt.id=m.red_team_id JOIN teams bt ON bt.id=m.blue_team_id LEFT JOIN match_results r ON r.match_id=m.id AND r.is_canonical=1 WHERE m.event_id=? AND (? IS NULL OR m.stage_id=?) AND (? IS NULL OR m.group_code=?) ORDER BY m.round_no,m.match_no`,[id,stageId,stageId,group,group]);rows=rows.map(r=>applyOverrides(r,id,'match',r.id));return send(res,200,{eventId:id,matches:rows});}
-  if(req.method==='GET'&&p.match(/^\/api\/events\/\d+\/standings$/)){const id=eventIdFrom(p);const stageId=url.searchParams.get('stage')?Number(url.searchParams.get('stage')):null;const group=url.searchParams.get('group');return send(res,200,{eventId:id,standings:standings(id,stageId,group)});}
-  if(req.method==='GET'&&p.match(/^\/api\/events\/\d+\/metrics$/)){const id=eventIdFrom(p);const stageId=url.searchParams.get('stage')?Number(url.searchParams.get('stage')):null;return send(res,200,{eventId:id,metrics:metrics(id,stageId)});}
-  if(req.method==='GET'&&p.match(/^\/api\/events\/\d+\/teams$/)){const id=eventIdFrom(p);return send(res,200,q('SELECT * FROM teams WHERE event_id=? ORDER BY seed',[id]));}
-  if(req.method==='GET'&&p.match(/^\/api\/events\/\d+\/levels$/)){const id=eventIdFrom(p);return send(res,200,q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no',[id]));}
-  if(req.method==='GET'&&p.match(/^\/api\/matches\/\d+$/)){const id=Number(p.split('/').pop());const m=one(`SELECT m.*,e.name event_name,s.name stage_name,rt.name red_name,bt.name blue_name FROM matches m JOIN events e ON e.id=m.event_id JOIN stages s ON s.id=m.stage_id LEFT JOIN teams rt ON rt.id=m.red_team_id LEFT JOIN teams bt ON bt.id=m.blue_team_id WHERE m.id=?`,[id]);if(!m)return send(res,404,{error:'match not found'});m.result=getCanonicalResult(id);m.exchanges=q(`SELECT e.*,l.code level_code,l.name level_name,l.order_no FROM exchanges e LEFT JOIN levels l ON l.id=e.level_id WHERE e.match_id=? ORDER BY e.team_id,e.id`,[id]);m.overrides=getOverrides(m.event_id,'match',id);return send(res,200,m);}
-  if(req.method==='POST'&&p.match(/^\/api\/admin\/matches\/\d+\/result$/)){const id=Number(p.split('/')[4]);const b=await body(req);run('UPDATE match_results SET is_canonical=0 WHERE match_id=?',[id]);const match=one('SELECT * FROM matches WHERE id=?',[id]);const winner=b.redScore>b.blueScore?match.red_team_id:b.blueScore>b.redScore?match.blue_team_id:null;const r=run(`INSERT INTO match_results(match_id,red_score,blue_score,winner_team_id,result_status,source_ref,is_canonical) VALUES(?,?,?,?,?,?,1)`,[id,Number(b.redScore||0),Number(b.blueScore||0),winner,b.resultStatus||'official',b.sourceRef||'manual']);run(`UPDATE matches SET status=? WHERE id=?`,[b.status||'finished',id]);audit('create','match_result',Number(r.lastInsertRowid),null,b,b.operator||'admin');return send(res,201,{ok:true,id:Number(r.lastInsertRowid)});}
-  if(req.method==='POST'&&p.match(/^\/api\/admin\/matches\/\d+\/exchange$/)){const id=Number(p.split('/')[4]);const b=await body(req);const level=b.levelId?one('SELECT * FROM levels WHERE id=?',[b.levelId]):null;const total=Number(b.quantity||0)*Number(b.baseValue||0)*Number(b.multiplier||level?.multiplier||1);const r=run(`INSERT INTO exchanges(match_id,team_id,level_id,category,quantity,base_value,multiplier,total_value,status,source_ref) VALUES(?,?,?,?,?,?,?,?,?,?)`,[id,b.teamId,b.levelId||null,b.category||'visual',Number(b.quantity||0),Number(b.baseValue||0),Number(b.multiplier||level?.multiplier||1),total,b.status||'verified',b.sourceRef||'manual']);audit('create','exchange',Number(r.lastInsertRowid),null,{...b,totalValue:total},b.operator||'admin');return send(res,201,{ok:true,id:Number(r.lastInsertRowid),totalValue:total});}
-  if(req.method==='POST'&&p==='/api/admin/levels'){const b=await body(req);const r=run(`INSERT INTO levels(event_id,stage_id,code,name,order_no,multiplier,threshold) VALUES(?,?,?,?,?,?,?)`,[b.eventId,b.stageId||null,b.code,b.name,Number(b.orderNo||0),Number(b.multiplier||1),b.threshold??null]);audit('create','level',Number(r.lastInsertRowid),null,b,b.operator||'admin');return send(res,201,{ok:true,id:Number(r.lastInsertRowid)});}
-  if(req.method==='POST'&&p==='/api/admin/overrides'){const b=await body(req);const r=run(`INSERT INTO overrides(event_id,entity_type,entity_id,field_path,override_value,priority,valid_from,valid_to,reason,operator) VALUES(?,?,?,?,?,?,?,?,?,?)`,[b.eventId,b.entityType,b.entityId,b.fieldPath,typeof b.value==='string'?b.value:JSON.stringify(b.value),Number(b.priority||100),b.validFrom||null,b.validTo||null,b.reason||'',b.operator||'admin']);audit('create','override',Number(r.lastInsertRowid),null,b,b.operator||'admin');return send(res,201,{ok:true,id:Number(r.lastInsertRowid)});}
-  if(req.method==='POST'&&p==='/api/admin/recompute'){const b=await body(req);const id=Number(b.eventId||1);const st=standings(id,b.stageId||null,b.group||null);const payload={standings:st,metrics:metrics(id,b.stageId||null)};const key=`event:${id}:stage:${b.stageId||'all'}:group:${b.group||'all'}`;run(`INSERT INTO calculation_cache(cache_key,event_id,payload_json,input_hash,calculated_at) VALUES(?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(cache_key) DO UPDATE SET payload_json=excluded.payload_json,input_hash=excluded.input_hash,calculated_at=CURRENT_TIMESTAMP`,[key,id,JSON.stringify(payload),hash(payload)]);return send(res,200,{ok:true,key,inputHash:hash(payload),calculatedAt:now()});}
-  if(req.method==='GET'&&p==='/api/admin/audit') return send(res,200,q('SELECT * FROM audit_log ORDER BY id DESC LIMIT 200'));
-  return send(res,404,{error:'route not found'});
- } catch(err){ console.error(err); return send(res,500,{error:err.message}); }});
-server.listen(PORT,()=>console.log(`PnX tracker listening on http://localhost:${PORT}`));
+function errorResponse(res, error) {
+  const status = Number(error?.statusCode || error?.status || 500);
+  if (status >= 500) console.error(error);
+  send(res, status, { error: error?.message || 'internal server error' });
+}
 
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_JSON_BYTES) { const error = new Error('request body too large'); error.statusCode = 413; throw error; }
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { const error = new Error('invalid JSON body'); error.statusCode = 400; throw error; }
+}
 
+function invalidate(eventId) { if (eventId !== null && eventId !== undefined) run('DELETE FROM calculation_cache WHERE event_id=?', [Number(eventId)]); }
+
+function eventForResponse(event) {
+  if (!event) return null;
+  return { id: Number(event.id), season: event.season, zone: event.zone, name: event.name, venue: event.venue,
+    timezone: event.timezone, status: event.status, ruleVersion: event.scoring_rule_version,
+    scoringRuleVersion: event.scoring_rule_version, createdAt: event.created_at, updatedAt: event.updated_at };
+}
+
+function resolveEventId(value) { const id = Number(value); return Number.isInteger(id) && id > 0 ? id : null; }
+function requireEvent(eventId) { const event = one('SELECT * FROM events WHERE id=?', [Number(eventId)]); if (!event) { const error = new Error('event not found'); error.statusCode = 404; throw error; } return event; }
+
+function resolveMatchId(value, eventId = null) {
+  if (/^\d+$/.test(String(value))) {
+    const row = one(eventId ? 'SELECT id FROM matches WHERE id=? AND event_id=?' : 'SELECT id FROM matches WHERE id=?', eventId ? [Number(value), Number(eventId)] : [Number(value)]);
+    if (row) return Number(row.id);
+  }
+  const row = one(eventId ? 'SELECT id FROM matches WHERE match_code=? AND event_id=?' : 'SELECT id FROM matches WHERE match_code=?', eventId ? [String(value), Number(eventId)] : [String(value)]);
+  return row ? Number(row.id) : null;
+}
+
+function resolveTeamId(value, eventId) {
+  if (value === null || value === undefined || value === '') return null;
+  const row = /^\d+$/.test(String(value))
+    ? one('SELECT id FROM teams WHERE id=? AND event_id=?', [Number(value), Number(eventId)])
+    : one('SELECT id FROM teams WHERE team_key=? AND event_id=?', [String(value), Number(eventId)]);
+  return row ? Number(row.id) : null;
+}
+
+function getCanonicalResult(matchId) {
+  const row = one('SELECT * FROM match_results WHERE match_id=? AND is_canonical=1', [Number(matchId)]);
+  return row ? { ...row, games: parseJson(row.games_json, []) } : null;
+}
+function getMatchRow(matchId) { return one(`SELECT m.*, s.stage_code, s.name AS stage_name, e.name AS event_name
+  FROM matches m JOIN stages s ON s.id=m.stage_id JOIN events e ON e.id=m.event_id WHERE m.id=?`, [Number(matchId)]); }
+
+function getActiveOverrides(eventId, entityType = null, entityId = null, includeDeleted = false) {
+  const params = [Number(eventId)]; let sql = 'SELECT * FROM overrides WHERE event_id=?';
+  if (entityType) { sql += ' AND entity_type=?'; params.push(entityType); }
+  if (entityId !== null && entityId !== undefined) { sql += ' AND entity_id=?'; params.push(Number(entityId)); }
+  if (!includeDeleted) sql += ' AND deleted_at IS NULL';
+  return q(`${sql} ORDER BY priority DESC,id DESC`, params);
+}
+
+function normalizeStats(stats, score) {
+  if (!stats || typeof stats !== 'object') return null;
+  const fields = ['simple_score', 'peg_score', 'step_score', 'vision_score', 'vision_level', 'golf_count', 'sandbag_count', 'energy_count', 'bonus_score', 'penalty_score'];
+  const normalized = {}; for (const field of fields) normalized[field] = Number(stats[field] ?? 0);
+  const calculated = normalized.simple_score + normalized.peg_score + normalized.step_score + normalized.vision_score + normalized.bonus_score - normalized.penalty_score;
+  normalized.total_score = stats.total_score === undefined || stats.total_score === null ? calculated : Number(stats.total_score);
+  if (!Number.isFinite(normalized.total_score)) normalized.total_score = Number(score || 0);
+  return normalized;
+}
+function upsertMatchStats(matchId, teamId, stats) {
+  if (!teamId || !stats) return;
+  run(`INSERT INTO match_team_stats(match_id,team_id,simple_score,peg_score,step_score,vision_score,vision_level,golf_count,sandbag_count,energy_count,bonus_score,penalty_score,total_score,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+       ON CONFLICT(match_id,team_id) DO UPDATE SET simple_score=excluded.simple_score,peg_score=excluded.peg_score,step_score=excluded.step_score,vision_score=excluded.vision_score,vision_level=excluded.vision_level,golf_count=excluded.golf_count,sandbag_count=excluded.sandbag_count,energy_count=excluded.energy_count,bonus_score=excluded.bonus_score,penalty_score=excluded.penalty_score,total_score=excluded.total_score,updated_at=CURRENT_TIMESTAMP`,
+    [matchId, teamId, stats.simple_score, stats.peg_score, stats.step_score, stats.vision_score, stats.vision_level, stats.golf_count, stats.sandbag_count, stats.energy_count, stats.bonus_score, stats.penalty_score, stats.total_score]);
+}
+function adminStatsForMatch(matchId, teamId) {
+  const row = one('SELECT * FROM match_team_stats WHERE match_id=? AND team_id=?', [Number(matchId), Number(teamId)]); if (!row) return null;
+  const out = { ...row }; for (const key of ['id', 'match_id', 'team_id', 'created_at', 'updated_at']) delete out[key]; return out;
+}
+function adminMatchResponse(match) {
+  const result = getCanonicalResult(match.id); const red = match.red_team_id ? one('SELECT * FROM teams WHERE id=?', [Number(match.red_team_id)]) : null; const blue = match.blue_team_id ? one('SELECT * FROM teams WHERE id=?', [Number(match.blue_team_id)]) : null;
+  return { dbId: Number(match.id), matchCode: match.match_code, stageCode: match.stage_code, dateKey: match.date_key, timeSlot: match.time_slot,
+    roundNo: Number(match.round_no), matchNo: Number(match.match_no), displayNo: match.display_no, boFormat: match.bo_format, arena: match.arena,
+    bracketNodeId: match.bracket_node_id, bracketOrder: match.bracket_order, redTeamDbId: red ? Number(red.id) : null, blueTeamDbId: blue ? Number(blue.id) : null,
+    redTeamKey: red?.team_key || null, blueTeamKey: blue?.team_key || null, redName: red?.name || null, blueName: blue?.name || null,
+    redLogo: red?.logo_url || '', blueLogo: blue?.logo_url || '', redPlaceholder: match.red_placeholder || null, bluePlaceholder: match.blue_placeholder || null,
+    status: match.status, sourceRef: match.source_ref || null, result: result ? { redScore: Number(result.red_score), blueScore: Number(result.blue_score), resultStatus: result.result_status, games: result.games, winnerTeamId: result.winner_team_id } : null,
+    redStats: red ? adminStatsForMatch(match.id, red.id) : null, blueStats: blue ? adminStatsForMatch(match.id, blue.id) : null, overrides: getActiveOverrides(match.event_id, 'match', match.id) };
+}
+function queryAdminMatches(eventId, url) {
+  const params = [Number(eventId)]; let sql = `SELECT m.*,s.stage_code FROM matches m JOIN stages s ON s.id=m.stage_id WHERE m.event_id=?`;
+  if (url.searchParams.get('stage')) { sql += ' AND s.stage_code=?'; params.push(url.searchParams.get('stage')); }
+  if (url.searchParams.get('date')) { sql += ' AND m.date_key=?'; params.push(url.searchParams.get('date')); }
+  if (url.searchParams.get('status')) { sql += ' AND m.status=?'; params.push(url.searchParams.get('status')); }
+  return q(`${sql} ORDER BY m.date_key,m.round_no,m.match_no,m.id`, params).map(adminMatchResponse);
+}
+
+function publicEventList() { return q('SELECT * FROM events ORDER BY season DESC,id DESC').map((event) => ({ ...eventForResponse(event), dataVersion: computeDataVersion(event.id) })); }
+function createEvent(body) {
+  const result = run(`INSERT INTO events(season,year,zone,name,venue,timezone,status,scoring_rule_version) VALUES(?,?,?,?,?,?,?,?)`, [String(body.season ?? ''), body.year ?? (Number(body.season) || null), String(body.zone ?? ''), String(body.name ?? ''), String(body.venue ?? ''), String(body.timezone ?? 'Asia/Shanghai'), String(body.status ?? 'draft'), String(body.scoringRuleVersion ?? body.scoring_rule_version ?? 'swiss-v1')]);
+  const event = one('SELECT * FROM events WHERE id=?', [Number(result.lastInsertRowid)]); audit('create', 'event', event.id, null, eventForResponse(event), 'admin', '', event.id); return event;
+}
+function patchEvent(eventId, body) {
+  const before = requireEvent(eventId); const mapping = { season: 'season', zone: 'zone', name: 'name', venue: 'venue', timezone: 'timezone', status: 'status', scoringRuleVersion: 'scoring_rule_version', scoring_rule_version: 'scoring_rule_version' }; const fields = []; const values = [];
+  for (const [key, column] of Object.entries(mapping)) if (body[key] !== undefined) { fields.push(`${column}=?`); values.push(body[key]); }
+  if (fields.length) { fields.push('updated_at=CURRENT_TIMESTAMP'); values.push(Number(eventId)); run(`UPDATE events SET ${fields.join(',')} WHERE id=?`, values); }
+  const after = requireEvent(eventId); if (fields.length) audit('update', 'event', eventId, eventForResponse(before), eventForResponse(after), 'admin', '', eventId); invalidate(eventId); return after;
+}
+
+function serveFile(res, filePath, notFoundStatus = 404) {
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return send(res, notFoundStatus, { error: 'not found' });
+  res.writeHead(200, { 'content-type': MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream' }); fs.createReadStream(filePath).on('error', () => { if (!res.writableEnded) res.end(); }).pipe(res);
+}
+function safePath(baseDir, requestPath) {
+  let decoded; try { decoded = decodeURIComponent(requestPath); } catch { return null; }
+  if (decoded.includes('\0')) return null; const base = path.resolve(baseDir); const target = path.resolve(base, decoded.replace(/^[/\\]+/, '')); const relative = path.relative(base, target);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null; return target;
+}
+function fallbackAdminHtml() { return '<!doctype html><html><head><meta charset="utf-8"><title>PnX Admin</title></head><body><main id="admin-root">PnX admin</main></body></html>'; }
+function serveStatic(res, pathname) {
+  if (pathname === '/admin' || pathname === '/admin/' || (pathname.startsWith('/admin/') && !path.extname(pathname))) { const file = path.join(publicDir, 'admin.html'); return fs.existsSync(file) ? serveFile(res, file) : send(res, 200, fallbackAdminHtml(), { 'content-type': 'text/html; charset=utf-8' }); }
+  if (pathname === '/uploads' || pathname.startsWith('/uploads/')) { const target = safePath(uploadsDir, pathname === '/uploads' ? '' : pathname.slice('/uploads/'.length)); return target ? serveFile(res, target) : send(res, 403, { error: 'forbidden' }); }
+  const relative = pathname === '/' || pathname === '/index.html' ? 'index.html' : pathname.replace(/^\/+/, ''); let target = safePath(publicDir, relative); if (!target) return send(res, 403, { error: 'forbidden' });
+  if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) { if (!path.extname(relative)) target = path.join(publicDir, 'index.html'); else return send(res, 404, { error: 'not found' }); } return serveFile(res, target);
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`); const pathname = url.pathname;
+  if (req.method === 'OPTIONS') return send(res, 204, '');
+  if (!pathname.startsWith('/api/')) return serveStatic(res, pathname);
+  if (req.method === 'GET' && pathname === '/api/health') return send(res, 200, { ok: true, time: now(), version: '2.0.0' });
+
+  if (req.method === 'POST' && pathname === '/api/admin/auth/login') {
+    const body = await readJson(req); const row = one('SELECT * FROM admin_users WHERE username=?', [String(body.username || '')]);
+    if (!row || !verifyPassword(String(body.password || ''), row.password_hash)) return send(res, 401, { error: 'invalid credentials' });
+    const session = createSession(row.id); audit('login', 'admin_session', row.id, null, { username: row.username }, row.username, '', null);
+    return send(res, 200, { ok: true, token: session.token, expiresAt: session.expiresAt, user: publicUser(row) }, { 'set-cookie': setSessionCookie(session.token) });
+  }
+  const isAdminRoute = pathname.startsWith('/api/admin/'); const user = isAdminRoute ? getSessionUser(req) : null; if (isAdminRoute && !user) return send(res, 401, { error: 'unauthorized' });
+
+  if (req.method === 'GET' && pathname === '/api/public/bootstrap') { const events = publicEventList(); const requested = resolveEventId(url.searchParams.get('eventId')); return send(res, 200, { events, defaultEventId: requested && events.some((event) => event.id === requested) ? requested : events[0]?.id || null, serverTime: now() }); }
+  let m = pathname.match(/^\/api\/public\/events\/(\d+)\/snapshot$/); if (req.method === 'GET' && m) { const snapshot = buildPublicSnapshot(Number(m[1])); return snapshot ? send(res, 200, snapshot) : send(res, 404, { error: 'event not found' }); }
+  m = pathname.match(/^\/api\/public\/events\/(\d+)\/bracket$/); if (req.method === 'GET' && m) { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, { eventId, version: computeDataVersion(eventId), calculatedAt: now(), ...buildBracket(eventId, String(url.searchParams.get('stage') || 'SWISS').toUpperCase()) }); }
+  m = pathname.match(/^\/api\/public\/events\/(\d+)\/schedule$/); if (req.method === 'GET' && m) { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, { eventId, version: computeDataVersion(eventId), calculatedAt: now(), matches: buildSchedule(eventId, url.searchParams.get('date')) }); }
+  m = pathname.match(/^\/api\/public\/events\/(\d+)\/standings$/); if (req.method === 'GET' && m) { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, { eventId, version: computeDataVersion(eventId), calculatedAt: now(), standings: buildStandings(eventId) }); }
+  m = pathname.match(/^\/api\/public\/events\/(\d+)\/stats$/); if (req.method === 'GET' && m) { const eventId = Number(m[1]); requireEvent(eventId); const stats = buildTeamStats(eventId); return send(res, 200, { eventId, version: computeDataVersion(eventId), calculatedAt: now(), STATS_GROUPS, TEAM_STATS: stats, stats }); }
+
+  if (req.method === 'GET' && pathname === '/api/events') return send(res, 200, q('SELECT * FROM events ORDER BY season DESC,id DESC'));
+  m = pathname.match(/^\/api\/events\/(\d+)$/); if (req.method === 'GET' && m) { const event = requireEvent(Number(m[1])); return send(res, 200, { ...event, stages: q('SELECT * FROM stages WHERE event_id=? ORDER BY order_no', [event.id]).map((stage) => ({ ...stage, rules: parseJson(stage.rules_json) })) }); }
+  m = pathname.match(/^\/api\/events\/(\d+)\/teams$/); if (req.method === 'GET' && m) return send(res, 200, q('SELECT * FROM teams WHERE event_id=? ORDER BY seed,id', [Number(m[1])]));
+  m = pathname.match(/^\/api\/events\/(\d+)\/levels$/); if (req.method === 'GET' && m) return send(res, 200, q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no,id', [Number(m[1])]));
+  m = pathname.match(/^\/api\/events\/(\d+)\/schedule$/); if (req.method === 'GET' && m) return send(res, 200, { eventId: Number(m[1]), matches: buildSchedule(Number(m[1]), url.searchParams.get('date')) });
+  m = pathname.match(/^\/api\/events\/(\d+)\/standings$/); if (req.method === 'GET' && m) return send(res, 200, { eventId: Number(m[1]), standings: buildStandings(Number(m[1])) });
+  m = pathname.match(/^\/api\/matches\/([^/]+)$/); if (req.method === 'GET' && m) { const id = resolveMatchId(decodeURIComponent(m[1])); if (!id) return send(res, 404, { error: 'match not found' }); const match = getMatchRow(id); return send(res, 200, { ...match, result: getCanonicalResult(id), exchanges: q('SELECT * FROM exchanges WHERE match_id=? ORDER BY id', [id]), overrides: getActiveOverrides(match.event_id, 'match', id) }); }
+
+  if (req.method === 'POST' && pathname === '/api/admin/auth/logout') { deleteSession(req); return send(res, 200, { ok: true }, { 'set-cookie': clearSessionCookie() }); }
+  if (req.method === 'GET' && pathname === '/api/admin/auth/me') return send(res, 200, { user });
+  if (req.method === 'POST' && pathname === '/api/admin/auth/change-password') { const body = await readJson(req); return send(res, 200, { ok: true, user: changePassword(user.id, body.currentPassword, body.newPassword) }); }
+
+  if (req.method === 'GET' && pathname === '/api/admin/events') return send(res, 200, publicEventList());
+  if (req.method === 'POST' && pathname === '/api/admin/events') return send(res, 201, eventForResponse(createEvent(await readJson(req))));
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)$/); if (m && req.method === 'PATCH') return send(res, 200, eventForResponse(patchEvent(Number(m[1]), await readJson(req))));
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/dashboard$/); if (m && req.method === 'GET') {
+    const eventId = Number(m[1]); const event = requireEvent(eventId); const matches = q('SELECT m.*,s.stage_code FROM matches m JOIN stages s ON s.id=m.stage_id WHERE m.event_id=? ORDER BY m.date_key,m.round_no,m.match_no', [eventId]);
+    const summary = { totalMatches: matches.length, finishedMatches: matches.filter((row) => row.status === 'finished').length, liveMatches: matches.filter((row) => row.status === 'live').length, pendingReviewMatches: matches.filter((row) => row.status === 'pending_review').length, upcomingMatches: matches.filter((row) => row.status === 'upcoming').length, totalTeams: q("SELECT id FROM teams WHERE event_id=? AND status='active'", [eventId]).length, activeOverrides: Number(one('SELECT COUNT(*) AS count FROM overrides WHERE event_id=? AND deleted_at IS NULL', [eventId]).count) };
+    const stageProgress = q('SELECT stage_code,name FROM stages WHERE event_id=? ORDER BY order_no', [eventId]).map((stage) => { const rows = matches.filter((row) => row.stage_code === stage.stage_code); return { stageCode: stage.stage_code, name: stage.name, total: rows.length, finished: rows.filter((row) => row.status === 'finished').length, live: rows.filter((row) => row.status === 'live').length, pendingReview: rows.filter((row) => row.status === 'pending_review').length }; });
+    return send(res, 200, { event: eventForResponse(event), version: computeDataVersion(eventId), calculatedAt: now(), summary, stageProgress, liveAndReviewMatches: matches.filter((row) => ['live', 'pending_review'].includes(row.status)).map(adminMatchResponse), topStandings: buildStandings(eventId).slice(0, 8), recentAudits: q('SELECT * FROM audit_log WHERE event_id=? ORDER BY id DESC LIMIT 20', [eventId]) });
+  }
+
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/levels$/); if (m && req.method === 'GET') return send(res, 200, q('SELECT * FROM levels WHERE event_id=? ORDER BY order_no,id', [Number(m[1])]));
+  if (req.method === 'POST' && pathname === '/api/admin/levels') { const body = await readJson(req); const eventId = resolveEventId(body.eventId); requireEvent(eventId); const result = run('INSERT INTO levels(event_id,stage_id,code,name,order_no,multiplier,threshold,active) VALUES(?,?,?,?,?,?,?,?)', [eventId, body.stageId ? Number(body.stageId) : null, body.code, body.name, Number(body.orderNo ?? body.order_no ?? 0), Number(body.multiplier ?? 1), body.threshold ?? null, body.active === false ? 0 : 1]); invalidate(eventId); audit('create', 'level', Number(result.lastInsertRowid), null, body, user.username, '', eventId); return send(res, 201, { ok: true, id: Number(result.lastInsertRowid) }); }
+  m = pathname.match(/^\/api\/admin\/levels\/(\d+)$/); if (m && req.method === 'PATCH') { const before = one('SELECT * FROM levels WHERE id=?', [Number(m[1])]); if (!before) return send(res, 404, { error: 'level not found' }); const body = await readJson(req); const mapping = { code: 'code', name: 'name', orderNo: 'order_no', order_no: 'order_no', multiplier: 'multiplier', threshold: 'threshold', active: 'active', stageId: 'stage_id' }; const fields = []; const values = []; for (const [key, column] of Object.entries(mapping)) if (body[key] !== undefined) { fields.push(`${column}=?`); values.push(body[key]); } if (fields.length) { values.push(Number(m[1])); run(`UPDATE levels SET ${fields.join(',')} WHERE id=?`, values); } const after = one('SELECT * FROM levels WHERE id=?', [Number(m[1])]); invalidate(before.event_id); audit('update', 'level', before.id, before, after, user.username, '', before.event_id); return send(res, 200, after); }
+  if (m && req.method === 'DELETE') { const before = one('SELECT * FROM levels WHERE id=?', [Number(m[1])]); if (!before) return send(res, 404, { error: 'level not found' }); run('UPDATE levels SET active=0 WHERE id=?', [Number(m[1])]); invalidate(before.event_id); audit('delete', 'level', before.id, before, null, user.username, '', before.event_id); return send(res, 200, { ok: true }); }
+
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/teams$/); if (m && req.method === 'GET') return send(res, 200, q('SELECT * FROM teams WHERE event_id=? ORDER BY COALESCE(seed,999),id', [Number(m[1])]).map((team) => ({ ...team, logo: team.logo_url || '' })));
+  if (req.method === 'POST' && pathname === '/api/admin/teams') { const body = await readJson(req); const eventId = resolveEventId(body.eventId); requireEvent(eventId); const max = one("SELECT COALESCE(MAX(CAST(SUBSTR(team_key,2) AS INTEGER)),0) AS max FROM teams WHERE event_id=?", [eventId]).max; const key = body.teamKey || `t${String(Number(max) + 1).padStart(2, '0')}`; const result = run('INSERT INTO teams(event_id,team_key,code,name,school,short_name,logo_url,color,seed,status,total_damage,kills,total_econ,rune_active,avg_score) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [eventId, key, body.code || key.toUpperCase(), body.name || key, body.school || '', body.shortName || body.short_name || body.name || key, body.logoUrl || '', body.color || '#64748b', body.seed ?? null, body.status || 'active', body.totalDamage || 0, body.kills || 0, body.totalEcon || 0, body.runeActive || 0, body.avgScore ?? null]); const team = one('SELECT * FROM teams WHERE id=?', [Number(result.lastInsertRowid)]); invalidate(eventId); audit('create', 'team', team.id, null, team, user.username, '', eventId); return send(res, 201, { ...team, logo: team.logo_url || '' }); }
+  m = pathname.match(/^\/api\/admin\/teams\/(\d+)$/); if (m && req.method === 'PATCH') { const before = one('SELECT * FROM teams WHERE id=?', [Number(m[1])]); if (!before) return send(res, 404, { error: 'team not found' }); const body = await readJson(req); const mapping = { teamKey: 'team_key', code: 'code', name: 'name', school: 'school', shortName: 'short_name', short_name: 'short_name', color: 'color', seed: 'seed', status: 'status', logoUrl: 'logo_url', totalDamage: 'total_damage', kills: 'kills', totalEcon: 'total_econ', runeActive: 'rune_active', avgScore: 'avg_score' }; const fields = []; const values = []; for (const [key, column] of Object.entries(mapping)) if (body[key] !== undefined) { fields.push(`${column}=?`); values.push(body[key]); } if (fields.length) { values.push(Number(m[1])); run(`UPDATE teams SET ${fields.join(',')} WHERE id=?`, values); } const after = one('SELECT * FROM teams WHERE id=?', [Number(m[1])]); invalidate(before.event_id); audit('update', 'team', before.id, before, after, user.username, '', before.event_id); return send(res, 200, { ...after, logo: after.logo_url || '' }); }
+  if (m && req.method === 'DELETE') { const before = one('SELECT * FROM teams WHERE id=?', [Number(m[1])]); if (!before) return send(res, 404, { error: 'team not found' }); const refs = Number(one('SELECT COUNT(*) AS count FROM matches WHERE red_team_id=? OR blue_team_id=?', [before.id, before.id]).count); if (refs > 0 && url.searchParams.get('soft') !== '1') return send(res, 409, { error: 'team is referenced by matches', references: refs }); if (refs > 0) run("UPDATE teams SET status='inactive' WHERE id=?", [before.id]); else run('DELETE FROM teams WHERE id=?', [before.id]); invalidate(before.event_id); audit('delete', 'team', before.id, before, refs > 0 ? { status: 'inactive' } : null, user.username, '', before.event_id); return send(res, 200, { ok: true, soft: refs > 0 }); }
+  m = pathname.match(/^\/api\/admin\/teams\/(\d+)\/logo$/); if (m && req.method === 'POST') { const team = one('SELECT * FROM teams WHERE id=?', [Number(m[1])]); if (!team) return send(res, 404, { error: 'team not found' }); const body = await readJson(req); const mime = String(body.mimeType || '').toLowerCase(); const extension = LOGO_EXTENSIONS[mime]; if (!extension) return send(res, 400, { error: 'unsupported image MIME type' }); let base64 = String(body.dataBase64 || ''); const prefix = /^data:([^;,]+);base64,/i.exec(base64); if (prefix) { if (prefix[1].toLowerCase() !== mime) return send(res, 400, { error: 'MIME prefix does not match mimeType' }); base64 = base64.slice(prefix[0].length); } if (!/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return send(res, 400, { error: 'invalid base64 image' }); const buffer = Buffer.from(base64, 'base64'); if (!buffer.length || buffer.length > 2 * 1024 * 1024) return send(res, 413, { error: 'logo must be at most 2MB after decoding' }); const fileName = `team-${team.id}-${Date.now()}.${extension}`; fs.writeFileSync(path.join(logosDir, fileName), buffer); const logoUrl = `/uploads/logos/${fileName}`; run('UPDATE teams SET logo_url=? WHERE id=?', [logoUrl, team.id]); const after = one('SELECT * FROM teams WHERE id=?', [team.id]); invalidate(team.event_id); audit('upload', 'team_logo', team.id, { logo_url: team.logo_url || '' }, { logo_url: logoUrl, mimeType: mime, bytes: buffer.length }, user.username, '', team.event_id); return send(res, 200, { ok: true, logoUrl, team: { ...after, logo: logoUrl } }); }
+
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/matches$/); if (m && req.method === 'GET') return send(res, 200, queryAdminMatches(Number(m[1]), url));
+  if (req.method === 'POST' && pathname === '/api/admin/matches') { const body = await readJson(req); const eventId = resolveEventId(body.eventId); requireEvent(eventId); const stageCode = String(body.stageCode || body.stage || 'SWISS').toUpperCase(); const stage = one('SELECT * FROM stages WHERE event_id=? AND stage_code=?', [eventId, stageCode]); if (!stage) return send(res, 400, { error: 'stage not found' }); const red = resolveTeamId(body.redTeamId ?? body.redTeamKey ?? body.red, eventId); const blue = resolveTeamId(body.blueTeamId ?? body.blueTeamKey ?? body.blue, eventId); const result = run('INSERT INTO matches(event_id,stage_id,match_code,group_code,date_key,time_slot,round_no,match_no,display_no,bo_format,arena,bracket_node_id,bracket_order,red_team_id,blue_team_id,red_placeholder,blue_placeholder,status,source_ref) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [eventId, stage.id, body.matchCode || `${stageCode}-${Date.now()}`, body.groupCode || null, body.dateKey || null, body.timeSlot || '', Number(body.roundNo || 0), Number(body.matchNo || 0), String(body.displayNo ?? body.matchNo ?? ''), body.boFormat || 'BO1', body.arena || '', body.bracketNodeId || null, body.bracketOrder ?? null, red, blue, body.redPlaceholder || null, body.bluePlaceholder || null, body.status || 'upcoming', body.sourceRef || 'admin']); const match = getMatchRow(Number(result.lastInsertRowid)); invalidate(eventId); audit('create', 'match', match.id, null, match, user.username, '', eventId); return send(res, 201, adminMatchResponse(match)); }
+  m = pathname.match(/^\/api\/admin\/matches\/([^/]+)$/); if (m && req.method === 'PATCH') { const id = resolveMatchId(decodeURIComponent(m[1])); if (!id) return send(res, 404, { error: 'match not found' }); const before = getMatchRow(id); const body = await readJson(req); const mapping = { matchCode: 'match_code', dateKey: 'date_key', timeSlot: 'time_slot', roundNo: 'round_no', matchNo: 'match_no', displayNo: 'display_no', boFormat: 'bo_format', arena: 'arena', bracketNodeId: 'bracket_node_id', bracketOrder: 'bracket_order', redPlaceholder: 'red_placeholder', bluePlaceholder: 'blue_placeholder', status: 'status', sourceRef: 'source_ref' }; const fields = []; const values = []; const teamChanged = ['redTeamId','redTeamKey','blueTeamId','blueTeamKey'].some((key) => body[key] !== undefined); for (const [key, column] of Object.entries(mapping)) if (body[key] !== undefined) { fields.push(`${column}=?`); values.push(body[key]); } for (const [key, column] of [['redTeamId','red_team_id'],['redTeamKey','red_team_id'],['blueTeamId','blue_team_id'],['blueTeamKey','blue_team_id']]) if (body[key] !== undefined) { fields.push(`${column}=?`); values.push(resolveTeamId(body[key], before.event_id)); } if (teamChanged && body.sourceRef === undefined) { fields.push('source_ref=?'); values.push('manual'); } if (fields.length) { values.push(id); run(`UPDATE matches SET ${fields.join(',')} WHERE id=?`, values); } const after = getMatchRow(id); invalidate(before.event_id); audit('update', 'match', id, before, after, user.username, '', before.event_id); return send(res, 200, adminMatchResponse(after)); }
+  if (m && req.method === 'DELETE') { const id = resolveMatchId(decodeURIComponent(m[1])); if (!id) return send(res, 404, { error: 'match not found' }); const before = getMatchRow(id); run('DELETE FROM matches WHERE id=?', [id]); invalidate(before.event_id); audit('delete', 'match', id, before, null, user.username, '', before.event_id); return send(res, 200, { ok: true }); }
+  m = pathname.match(/^\/api\/admin\/matches\/([^/]+)\/result$/); if (m && req.method === 'POST') { const id = resolveMatchId(decodeURIComponent(m[1])); if (!id) return send(res, 404, { error: 'match not found' }); const match = getMatchRow(id); const stageRowInfo = one('SELECT stage_code FROM stages WHERE id=?', [match.stage_id]); const body = await readJson(req); const redScore = Number(body.redScore ?? 0); const blueScore = Number(body.blueScore ?? 0); const resultStatus = String(body.resultStatus || 'official'); const status = String(body.status || (resultStatus === 'official' ? 'finished' : resultStatus === 'live_preview' ? 'live' : 'pending_review')); const before = { result: getCanonicalResult(id), redStats: match.red_team_id ? adminStatsForMatch(id, match.red_team_id) : null, blueStats: match.blue_team_id ? adminStatsForMatch(id, match.blue_team_id) : null, status: match.status }; let resultId;
+    try { db.exec('BEGIN IMMEDIATE'); run('UPDATE match_results SET is_canonical=0 WHERE match_id=?', [id]); const winner = redScore === blueScore ? null : redScore > blueScore ? match.red_team_id : match.blue_team_id; const inserted = run('INSERT INTO match_results(match_id,red_score,blue_score,winner_team_id,games_json,result_status,source_ref,reason,is_canonical) VALUES(?,?,?,?,?,?,?,?,1)', [id, redScore, blueScore, winner, JSON.stringify(Array.isArray(body.games) ? body.games : [`${redScore}:${blueScore}`]), resultStatus, body.sourceRef || 'admin', body.reason || '']); resultId = Number(inserted.lastInsertRowid); upsertMatchStats(id, match.red_team_id, normalizeStats(body.redStats, redScore)); upsertMatchStats(id, match.blue_team_id, normalizeStats(body.blueStats, blueScore)); run('UPDATE matches SET status=? WHERE id=?', [status, id]); invalidate(match.event_id); audit('create', 'match_result', resultId, before, { ...body, matchId: id, resultId }, user.username, body.reason || '', match.event_id); db.exec('COMMIT'); } catch (error) { try { db.exec('ROLLBACK'); } catch {} throw error; }
+    let advancedMatches = []; if (stageRowInfo?.stage_code === 'KO' && status === 'finished' && resultStatus === 'official') { advancedMatches = advanceKoFromMatch(id, user.username); invalidate(match.event_id); }
+    return send(res, 200, { ok: true, matchId: id, matchCode: match.match_code, dbId: id, resultId, advancedMatches, version: computeDataVersion(match.event_id) }); }
+  m = pathname.match(/^\/api\/admin\/matches\/([^/]+)\/status$/); if (m && req.method === 'PATCH') { const id = resolveMatchId(decodeURIComponent(m[1])); if (!id) return send(res, 404, { error: 'match not found' }); const before = getMatchRow(id); const body = await readJson(req); if (!['upcoming','live','pending_review','finished'].includes(body.status)) return send(res, 400, { error: 'invalid status' }); run('UPDATE matches SET status=? WHERE id=?', [body.status, id]); const after = getMatchRow(id); invalidate(before.event_id); audit('update', 'match_status', id, before, after, user.username, '', before.event_id); return send(res, 200, adminMatchResponse(after)); }
+  m = pathname.match(/^\/api\/admin\/matches\/([^/]+)\/exchange$/); if (m && req.method === 'POST') { const id = resolveMatchId(decodeURIComponent(m[1])); if (!id) return send(res, 404, { error: 'match not found' }); const match = getMatchRow(id); const body = await readJson(req); const level = body.levelId ? one('SELECT * FROM levels WHERE id=?', [Number(body.levelId)]) : null; const quantity = Number(body.quantity || 0); const baseValue = Number(body.baseValue || 0); const multiplier = Number(body.multiplier ?? level?.multiplier ?? 1); const total = quantity * baseValue * multiplier; const result = run('INSERT INTO exchanges(match_id,team_id,level_id,category,quantity,base_value,multiplier,total_value,status,source_ref) VALUES(?,?,?,?,?,?,?,?,?,?)', [id, resolveTeamId(body.teamId, match.event_id), body.levelId || null, body.category || 'visual', quantity, baseValue, multiplier, total, body.status || 'verified', body.sourceRef || 'admin']); invalidate(match.event_id); audit('create', 'exchange', Number(result.lastInsertRowid), null, { ...body, totalValue: total }, user.username, '', match.event_id); return send(res, 201, { ok: true, id: Number(result.lastInsertRowid), totalValue: total }); }
+
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/swiss-byes$/); if (m && req.method === 'GET') return send(res, 200, q('SELECT b.*,t.team_key,t.name FROM swiss_round_byes b JOIN teams t ON t.id=b.team_id WHERE b.event_id=? ORDER BY b.round_no', [Number(m[1])]));
+  if (m && req.method === 'PUT') { const eventId = Number(m[1]); requireEvent(eventId); const body = await readJson(req); const before = q('SELECT * FROM swiss_round_byes WHERE event_id=? ORDER BY round_no', [eventId]); db.exec('BEGIN IMMEDIATE'); try { run('DELETE FROM swiss_round_byes WHERE event_id=?', [eventId]); const insert = db.prepare('INSERT INTO swiss_round_byes(event_id,round_no,team_id,bye_points) VALUES(?,?,?,?)'); for (const bye of Array.isArray(body.byes) ? body.byes : []) { const teamId = resolveTeamId(bye.teamId ?? bye.teamKey, eventId); if (teamId) insert.run(eventId, Number(bye.roundNo), teamId, Number(bye.byePoints ?? 1)); } db.exec('COMMIT'); } catch (error) { try { db.exec('ROLLBACK'); } catch {} throw error; } invalidate(eventId); const after = q('SELECT * FROM swiss_round_byes WHERE event_id=? ORDER BY round_no', [eventId]); audit('update', 'swiss_byes', eventId, before, after, user.username, '', eventId); return send(res, 200, { ok: true, byes: after, version: computeDataVersion(eventId) }); }
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/bracket-config$/); if (m && req.method === 'GET') { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, { nodes: q('SELECT * FROM bracket_nodes WHERE event_id=? ORDER BY stage_code,col_no,order_no,id', [eventId]), edges: q('SELECT * FROM bracket_edges WHERE event_id=? ORDER BY stage_code,order_no,id', [eventId]) }); }
+  if (m && req.method === 'PUT') { const eventId = Number(m[1]); requireEvent(eventId); const body = await readJson(req); const before = { nodes: q('SELECT * FROM bracket_nodes WHERE event_id=? ORDER BY id', [eventId]), edges: q('SELECT * FROM bracket_edges WHERE event_id=? ORDER BY id', [eventId]) }; db.exec('BEGIN IMMEDIATE'); try { if (Array.isArray(body.nodes)) { run('DELETE FROM bracket_nodes WHERE event_id=?', [eventId]); const insert = db.prepare('INSERT INTO bracket_nodes(event_id,stage_code,node_id,title,theme,col_no,order_no,slot_count,slots_json,meta_json) VALUES(?,?,?,?,?,?,?,?,?,?)'); body.nodes.forEach((node,index) => insert.run(eventId,node.stageCode || node.stage_code || 'SWISS',node.nodeId || node.node_id || node.id,node.title || '',node.theme || 'teal',Number(node.col ?? node.colNo ?? 0),Number(node.order ?? node.orderNo ?? index),Number(node.slotCount ?? 0),JSON.stringify(node.slots || []),JSON.stringify(node.meta || {}))); } if (Array.isArray(body.edges)) { run('DELETE FROM bracket_edges WHERE event_id=?', [eventId]); const insert = db.prepare('INSERT INTO bracket_edges(event_id,stage_code,from_node_id,to_node_id,edge_type,order_no) VALUES(?,?,?,?,?,?)'); body.edges.forEach((edge,index) => insert.run(eventId,edge.stageCode || edge.stage_code || 'SWISS',edge.from || edge.fromNodeId,edge.to || edge.toNodeId,edge.type || edge.edgeType || 'win',Number(edge.order ?? index))); } db.exec('COMMIT'); } catch (error) { try { db.exec('ROLLBACK'); } catch {} throw error; } invalidate(eventId); const after = { nodes: q('SELECT * FROM bracket_nodes WHERE event_id=? ORDER BY id', [eventId]), edges: q('SELECT * FROM bracket_edges WHERE event_id=? ORDER BY id', [eventId]) }; audit('update', 'bracket_config', eventId, before, after, user.username, '', eventId); return send(res, 200, { ok: true, ...after, version: computeDataVersion(eventId) }); }
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/generate-swiss-round$/); if (m && req.method === 'POST') { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, generateSwissRound(eventId, await readJson(req), user.username)); }
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/advance-ko$/); if (m && req.method === 'POST') { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, advanceKoFromStandings(eventId, user.username)); }
+
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/overrides$/); if (m && req.method === 'GET') return send(res, 200, getActiveOverrides(Number(m[1]), null, null, url.searchParams.get('includeDeleted') === '1'));
+  if (req.method === 'POST' && pathname === '/api/admin/overrides') { const body = await readJson(req); const eventId = resolveEventId(body.eventId); requireEvent(eventId); let entityId = Number(body.entityId); if (!Number.isInteger(entityId) && body.entityType !== 'match') entityId = resolveTeamId(body.entityId, eventId); const result = run('INSERT INTO overrides(event_id,entity_type,entity_id,field_path,override_value,priority,valid_from,valid_to,reason,operator) VALUES(?,?,?,?,?,?,?,?,?,?)', [eventId, body.entityType, entityId, body.fieldPath || body.field_path, typeof body.value === 'string' ? body.value : JSON.stringify(body.value), Number(body.priority ?? 100), body.validFrom || null, body.validTo || null, body.reason || '', user.username]); invalidate(eventId); audit('create', 'override', Number(result.lastInsertRowid), null, body, user.username, body.reason || '', eventId); return send(res, 201, { ok: true, id: Number(result.lastInsertRowid), override: one('SELECT * FROM overrides WHERE id=?', [Number(result.lastInsertRowid)]) }); }
+  m = pathname.match(/^\/api\/admin\/overrides\/(\d+)$/); if (m && req.method === 'DELETE') { const before = one('SELECT * FROM overrides WHERE id=?', [Number(m[1])]); if (!before) return send(res, 404, { error: 'override not found' }); run('UPDATE overrides SET deleted_at=CURRENT_TIMESTAMP WHERE id=?', [Number(m[1])]); invalidate(before.event_id); audit('delete', 'override', before.id, before, { ...before, deleted_at: now() }, user.username, '', before.event_id); return send(res, 200, { ok: true }); }
+  if (req.method === 'POST' && pathname === '/api/admin/recompute') { const body = await readJson(req); const eventId = resolveEventId(body.eventId); requireEvent(eventId); const result = recomputeAndCache(eventId); return send(res, 200, { ok: true, eventId, inputHash: result.inputHash, version: result.version, calculatedAt: result.calculatedAt }); }
+  if (req.method === 'GET' && pathname === '/api/admin/audit') { const params = []; let sql = 'SELECT * FROM audit_log WHERE 1=1'; if (url.searchParams.get('eventId')) { sql += ' AND event_id=?'; params.push(Number(url.searchParams.get('eventId'))); } if (url.searchParams.get('entityType')) { sql += ' AND entity_type=?'; params.push(url.searchParams.get('entityType')); } sql += ' ORDER BY id DESC LIMIT ?'; params.push(Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)))); return send(res, 200, q(sql, params)); }
+  return send(res, 404, { error: 'route not found' });
+}
+
+const server = http.createServer((req, res) => { handle(req, res).catch((error) => errorResponse(res, error)); });
+server.listen(PORT, '0.0.0.0', () => console.log(`PnX tracker listening on http://0.0.0.0:${PORT}`));
+export { server };

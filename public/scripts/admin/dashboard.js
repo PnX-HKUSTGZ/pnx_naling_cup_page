@@ -120,7 +120,7 @@
                       <span class="text-xs font-mono text-[#fbbf24]">${esc(m.matchCode || m.id)}</span>
                       <span class="text-sm font-semibold text-white truncate">
                         <span class="text-[#fca5a5]">${esc(m.redName || '待定')}</span>
-                        <span class="mx-1.5 text-[#9bb2cd] font-mono">${m.redScore ?? '-'} : ${m.blueScore ?? '-'}</span>
+                        <span class="mx-1.5 text-[#9bb2cd] font-mono">${(m.result && m.result.redScore !== null && m.result.redScore !== undefined) ? m.result.redScore : (m.redScore ?? '-')} : ${(m.result && m.result.blueScore !== null && m.result.blueScore !== undefined) ? m.result.blueScore : (m.blueScore ?? '-')}</span>
                         <span class="text-[#93c5fd]">${esc(m.blueName || '待定')}</span>
                       </span>
                     </div>

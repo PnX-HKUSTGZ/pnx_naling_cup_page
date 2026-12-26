@@ -141,7 +141,7 @@
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
                     <span class="font-bold text-white truncate">${esc(t.name)}</span>
-                    <span class="text-[10.5px] admin-mono px-1.5 py-0.5 rounded bg-white/10 text-[#cbd5e1]">${esc(t.teamKey || t.code)}</span>
+                    <span class="text-[10.5px] admin-mono px-1.5 py-0.5 rounded bg-white/10 text-[#cbd5e1]">${esc(t.teamKey || t.team_key || t.code)}</span>
                   </div>
                   <div class="text-xs text-[#7e98b8] truncate mt-0.5">${esc(t.code)} · 种子 #${esc(t.seed ?? '-')} · ${esc(t.status || 'active')}</div>
                 </div>

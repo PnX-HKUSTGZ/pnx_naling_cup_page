@@ -29,7 +29,7 @@
 
     const teamOpts = (selectedId) => [
       `<option value="">— 待定 (TBD) —</option>`,
-      ...teams.map(t => `<option value="${esc(t.id)}" ${Number(selectedId) === Number(t.id) ? 'selected' : ''}>${esc(t.name)} (${esc(t.teamKey || t.code)})</option>`)
+      ...teams.map(t => `<option value="${esc(t.id)}" ${Number(selectedId) === Number(t.id) ? 'selected' : ''}>${esc(t.name)} (${esc(t.teamKey || t.team_key || t.code)})</option>`)
     ].join('');
 
     const body = window.AdminApp.openModal({

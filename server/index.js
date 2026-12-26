@@ -164,7 +164,10 @@ function patchEvent(eventId, body) {
 
 function serveFile(res, filePath, notFoundStatus = 404) {
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) return send(res, notFoundStatus, { error: 'not found' });
-  res.writeHead(200, { 'content-type': MIME_TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream' }); fs.createReadStream(filePath).on('error', () => { if (!res.writableEnded) res.end(); }).pipe(res);
+  const ext = path.extname(filePath).toLowerCase();
+  const headers = { 'content-type': MIME_TYPES[ext] || 'application/octet-stream' };
+  if (['.html', '.js', '.mjs', '.css'].includes(ext)) headers['cache-control'] = 'no-cache';
+  res.writeHead(200, headers); fs.createReadStream(filePath).on('error', () => { if (!res.writableEnded) res.end(); }).pipe(res);
 }
 function safePath(baseDir, requestPath) {
   let decoded; try { decoded = decodeURIComponent(requestPath); } catch { return null; }

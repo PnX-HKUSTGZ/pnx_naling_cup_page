@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/styles/stats.css" />
   <link rel="stylesheet" href="/styles/boards.css" />
   <!-- 管理后台专属样式 -->
-  <link rel="stylesheet" href="/styles/admin.css" />
+  <link rel="stylesheet" href="/styles/admin.css?v=4" />
 </head>
 <body class="min-h-screen flex flex-col view-data-blur admin-body">
 
@@ -30,26 +30,48 @@
   <!-- 顶部通栏悬浮毛玻璃导航 -->
   <header class="scut-header-glass fixed top-0 left-0 right-0 z-40 w-full">
     <div class="w-full h-[55px] flex items-center justify-between gap-2">
-      <!-- 左侧赛事切换与后台标识 -->
-      <div class="flex items-stretch h-full min-w-0">
-        <div class="scut-select w-[210px] sm:w-[250px] shrink-0" id="admin-event-wrap">
+      <!-- 左侧 Season / Zone 双联动选择器（与公开前台一致，后台全部数据严格按 Season + Zone 对应） -->
+      <div class="flex items-stretch h-full max-w-[68vw] sm:max-w-none shrink-0">
+        <!-- Season 选择器 -->
+        <div class="scut-select w-[112px] sm:w-[120px] shrink-0" id="admin-season-wrap">
           <button type="button"
-                  id="admin-event-btn"
+                  id="admin-season-btn"
                   class="scut-select-field"
                   aria-haspopup="listbox"
                   aria-expanded="false"
-                  aria-controls="admin-event-menu">
+                  aria-controls="admin-season-menu">
             <span class="scut-select-overlay" aria-hidden="true"></span>
             <span class="relative z-[1] flex flex-col justify-center min-w-0">
-              <span class="scut-select-label">Admin · Event</span>
-              <span id="admin-event-value" class="scut-select-value truncate">加载中...</span>
+              <span class="scut-select-label">Season</span>
+              <span id="admin-season-value" class="scut-select-value font-mono tabular-nums">—</span>
             </span>
             <svg class="scut-select-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M7 10l5 5 5-5z" />
             </svg>
             <span class="scut-select-outline" aria-hidden="true"></span>
           </button>
-          <div id="admin-event-menu" class="scut-select-menu" role="listbox" aria-label="选择管理赛事"></div>
+          <div id="admin-season-menu" class="scut-select-menu" role="listbox" aria-label="选择赛季"></div>
+        </div>
+
+        <!-- Zone 选择器 -->
+        <div class="scut-select w-[132px] sm:w-[210px] shrink-0" id="admin-zone-wrap">
+          <button type="button"
+                  id="admin-zone-btn"
+                  class="scut-select-field"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="admin-zone-menu">
+            <span class="scut-select-overlay" aria-hidden="true"></span>
+            <span class="relative z-[1] flex flex-col justify-center min-w-0">
+              <span class="scut-select-label">Zone</span>
+              <span id="admin-zone-value" class="scut-select-value truncate">加载中...</span>
+            </span>
+            <svg class="scut-select-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+            <span class="scut-select-outline" aria-hidden="true"></span>
+          </button>
+          <div id="admin-zone-menu" class="scut-select-menu" role="listbox" aria-label="选择赛区"></div>
         </div>
       </div>
 
@@ -163,15 +185,15 @@
   <div id="admin-toast-container" class="admin-toast-container" aria-live="polite"></div>
 
   <!-- 复用队徽渲染接口 -->
-  <script src="/scripts/team-card.js"></script>
+  <script src="/scripts/team-card.js?v=4"></script>
   <!-- 后台模块化脚本 -->
-  <script src="/scripts/admin/api.js"></script>
-  <script src="/scripts/admin/dashboard.js"></script>
-  <script src="/scripts/admin/scoring.js"></script>
-  <script src="/scripts/admin/schedule.js"></script>
-  <script src="/scripts/admin/teams.js"></script>
-  <script src="/scripts/admin/rules.js"></script>
-  <script src="/scripts/admin/audit.js"></script>
-  <script src="/scripts/admin/app.js"></script>
+  <script src="/scripts/admin/api.js?v=4"></script>
+  <script src="/scripts/admin/dashboard.js?v=4"></script>
+  <script src="/scripts/admin/scoring.js?v=4"></script>
+  <script src="/scripts/admin/schedule.js?v=4"></script>
+  <script src="/scripts/admin/teams.js?v=4"></script>
+  <script src="/scripts/admin/rules.js?v=4"></script>
+  <script src="/scripts/admin/audit.js?v=4"></script>
+  <script src="/scripts/admin/app.js?v=4"></script>
 </body>
 </html>

@@ -9,9 +9,53 @@
   const ctx = {
     user: null,
     events: [],
+    season: '',
+    zone: '',
     eventId: null,
     activeTab: 'dashboard'
   };
+
+  function spawnRipple(target, event) {
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height) * 2.2;
+    const x = (event && typeof event.clientX === 'number' && event.clientX !== 0)
+      ? event.clientX - rect.left - size / 2
+      : rect.width / 2 - size / 2;
+    const y = (event && typeof event.clientY === 'number' && event.clientY !== 0)
+      ? event.clientY - rect.top - size / 2
+      : rect.height / 2 - size / 2;
+
+    const ripple = document.createElement('span');
+    ripple.className = 'scut-ripple';
+    ripple.style.width = `${size}px`;
+    ripple.style.height = `${size}px`;
+    ripple.style.left = `${x}px`;
+    ripple.style.top = `${y}px`;
+    target.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 480);
+  }
+
+  function closeAllDropdowns(exceptWrap = null) {
+    document.querySelectorAll('.scut-select.is-open').forEach(wrap => {
+      if (wrap === exceptWrap) return;
+      wrap.classList.remove('is-open');
+      const btn = wrap.querySelector('.scut-select-field');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function syncUrlWithEvent() {
+    if (!ctx.season && !ctx.zone) return;
+    try {
+      const url = new URL(window.location.href);
+      if (ctx.season) url.searchParams.set('season', ctx.season);
+      if (ctx.zone) url.searchParams.set('zone', ctx.zone);
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch (_) {
+      // ignore history errors
+    }
+  }
 
   let pwdBannerDismissed = false;
 
@@ -159,37 +203,86 @@
   }
 
   function renderEventSelector() {
-    const valEl = document.getElementById('admin-event-value');
-    const menuEl = document.getElementById('admin-event-menu');
+    const seasonValEl = document.getElementById('admin-season-value');
+    const seasonMenuEl = document.getElementById('admin-season-menu');
+    const zoneValEl = document.getElementById('admin-zone-value');
+    const zoneMenuEl = document.getElementById('admin-zone-menu');
+
     if (!ctx.events.length) {
-      if (valEl) valEl.textContent = '无赛事';
-      if (menuEl) menuEl.innerHTML = '';
+      if (seasonValEl) seasonValEl.textContent = '—';
+      if (seasonMenuEl) seasonMenuEl.innerHTML = '';
+      if (zoneValEl) zoneValEl.textContent = '无赛事';
+      if (zoneMenuEl) zoneMenuEl.innerHTML = '';
       return;
     }
+
     const active = ctx.events.find(ev => Number(ev.id) === Number(ctx.eventId)) || ctx.events[0];
     ctx.eventId = active.id;
-    if (valEl) valEl.textContent = `${active.season || active.year || '2027'} · ${active.zone || active.name}`;
-    if (menuEl) {
-      menuEl.innerHTML = ctx.events.map(ev => {
-        const selected = Number(ev.id) === Number(active.id);
+    ctx.season = String(active.season || active.year || '2027');
+    ctx.zone = String(active.zone || active.name || '校内赛');
+
+    const seasons = [...new Set(ctx.events.map(ev => String(ev.season || ev.year || '2027')))]
+      .sort((a, b) => b.localeCompare(a, 'en'));
+    if (seasonValEl) seasonValEl.textContent = ctx.season;
+    if (seasonMenuEl) {
+      seasonMenuEl.innerHTML = seasons.map(season => {
+        const selected = season === ctx.season;
         return `
           <button type="button"
-                  data-event-id="${esc(ev.id)}"
+                  data-season="${esc(season)}"
                   role="option"
                   aria-selected="${selected}"
                   class="scut-select-option${selected ? ' is-selected' : ''}">
             <span class="scut-option-overlay" aria-hidden="true"></span>
-            <span class="relative z-[1]">${esc(ev.season || ev.year || '')} ${esc(ev.zone || ev.name)}</span>
+            <span class="relative z-[1]">${esc(season)}</span>
           </button>
         `;
       }).join('');
     }
+
+    const zoneEvents = ctx.events.filter(ev => String(ev.season || ev.year || '2027') === ctx.season);
+    if (zoneValEl) zoneValEl.textContent = ctx.zone;
+    if (zoneMenuEl) {
+      zoneMenuEl.innerHTML = zoneEvents.map(ev => {
+        const evZone = String(ev.zone || ev.name || '校内赛');
+        const selected = Number(ev.id) === Number(active.id);
+        return `
+          <button type="button"
+                  data-event-id="${esc(ev.id)}"
+                  data-zone="${esc(evZone)}"
+                  role="option"
+                  aria-selected="${selected}"
+                  class="scut-select-option${selected ? ' is-selected' : ''}">
+            <span class="scut-option-overlay" aria-hidden="true"></span>
+            <span class="relative z-[1]">${esc(evZone)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    syncUrlWithEvent();
+    document.title = `管理后台 · ${active.name || `${ctx.season} ${ctx.zone}`}赛程系统`;
   }
 
   async function reloadEvents() {
     const resp = await api.getEvents();
     ctx.events = Array.isArray(resp.events) ? resp.events : (Array.isArray(resp) ? resp : []);
-    if (!ctx.eventId && ctx.events.length) ctx.eventId = ctx.events[0].id;
+    if (!ctx.eventId && ctx.events.length) {
+      const params = new URLSearchParams(window.location.search);
+      const qSeason = params.get('season');
+      const qZone = params.get('zone');
+      let matched = null;
+      if (qSeason && qZone) {
+        matched = ctx.events.find(ev => String(ev.season || ev.year || '') === qSeason && String(ev.zone || ev.name || '') === qZone);
+      }
+      if (!matched && qSeason) {
+        matched = ctx.events.find(ev => String(ev.season || ev.year || '') === qSeason);
+      }
+      if (!matched && qZone) {
+        matched = ctx.events.find(ev => String(ev.zone || ev.name || '') === qZone);
+      }
+      ctx.eventId = (matched || ctx.events[0]).id;
+    }
     renderEventSelector();
   }
 
@@ -232,29 +325,56 @@
       switchTab(btn.dataset.tab);
     });
 
-    // Event dropdown
-    const wrap = document.getElementById('admin-event-wrap');
-    const btn = document.getElementById('admin-event-btn');
-    const menu = document.getElementById('admin-event-menu');
-    btn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const open = !wrap.classList.contains('is-open');
-      wrap.classList.toggle('is-open', open);
-      btn.setAttribute('aria-expanded', String(open));
+    // Season / Zone dual linked dropdowns
+    const bindSelect = (wrapId, btnId, menuId, selector, onPick) => {
+      const wrap = document.getElementById(wrapId);
+      const btn = document.getElementById(btnId);
+      const menu = document.getElementById(menuId);
+      if (!wrap || !btn || !menu) return;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = !wrap.classList.contains('is-open');
+        closeAllDropdowns(willOpen ? wrap : null);
+        wrap.classList.toggle('is-open', willOpen);
+        btn.setAttribute('aria-expanded', String(willOpen));
+      });
+      menu.addEventListener('click', (e) => {
+        const opt = e.target.closest(selector);
+        if (!opt) return;
+        e.stopPropagation();
+        spawnRipple(opt, e);
+        setTimeout(() => {
+          wrap.classList.remove('is-open');
+          btn.setAttribute('aria-expanded', 'false');
+        }, 140);
+        onPick(opt);
+      });
+    };
+
+    bindSelect('admin-season-wrap', 'admin-season-btn', 'admin-season-menu', '[data-season]', (opt) => {
+      const nextSeason = opt.dataset.season;
+      const sameZone = ctx.events.find(ev => String(ev.season || ev.year || '2027') === nextSeason && String(ev.zone || ev.name || '') === ctx.zone);
+      const candidate = sameZone || ctx.events.find(ev => String(ev.season || ev.year || '2027') === nextSeason);
+      if (candidate && Number(candidate.id) !== Number(ctx.eventId)) {
+        ctx.eventId = candidate.id;
+        renderEventSelector();
+        switchTab(ctx.activeTab);
+      } else {
+        ctx.season = nextSeason;
+        renderEventSelector();
+      }
     });
-    menu?.addEventListener('click', (e) => {
-      const opt = e.target.closest('[data-event-id]');
-      if (!opt) return;
-      ctx.eventId = Number(opt.dataset.eventId);
-      wrap.classList.remove('is-open');
-      btn.setAttribute('aria-expanded', 'false');
-      renderEventSelector();
-      switchTab(ctx.activeTab);
+
+    bindSelect('admin-zone-wrap', 'admin-zone-btn', 'admin-zone-menu', '[data-event-id]', (opt) => {
+      const nextId = Number(opt.dataset.eventId);
+      if (nextId && nextId !== Number(ctx.eventId)) {
+        ctx.eventId = nextId;
+        renderEventSelector();
+        switchTab(ctx.activeTab);
+      }
     });
-    document.addEventListener('click', () => {
-      wrap?.classList.remove('is-open');
-      btn?.setAttribute('aria-expanded', 'false');
-    });
+
+    document.addEventListener('click', () => closeAllDropdowns());
 
     // Modal close
     document.getElementById('admin-modal-close')?.addEventListener('click', closeModal);

@@ -432,19 +432,23 @@ function buildTrainingFlow(matches, teamsById) {
 
 function buildSwissFlow(eventId, matches, teamsById, standings) {
   const byCode = new Map(matches.map((match) => [match.match_code, match]));
+  const hasOfficialSwiss = matches.some((match) => match.result_status === 'official');
   const result = SWISS_NODE_DEFS.map((column) => column.map((definition) => {
     if (definition.result) {
       const start = definition.result === 'top8' ? 0 : 8;
       const end = definition.result === 'top8' ? 8 : 13;
-      const rows = standings.slice(start, end).map((team, index) => ({
-        tag: `${start + index + 1}${start + index + 1 === 1 ? 'st' : start + index + 1 === 2 ? 'nd' : start + index + 1 === 3 ? 'rd' : 'th'}`,
-        rankTone: definition.result === 'top8' ? 'gold' : 'gray',
-        teamId: team.id,
-        ...(team.id ? {} : { placeholder: definition.result === 'top8' ? '待定（晋级名额）' : '待定（淘汰名额）' })
-      }));
+      const rows = hasOfficialSwiss
+        ? standings.slice(start, end).map((team, index) => ({
+          tag: `${start + index + 1}${start + index + 1 === 1 ? 'st' : start + index + 1 === 2 ? 'nd' : start + index + 1 === 3 ? 'rd' : 'th'}`,
+          rankTone: definition.result === 'top8' ? 'gold' : 'gray',
+          teamId: team.id,
+          ...(team.id ? {} : { placeholder: definition.result === 'top8' ? '待定（晋级名额）' : '待定（淘汰名额）' })
+        }))
+        : [];
       while (rows.length < (definition.result === 'top8' ? 8 : 5)) {
         const rank = start + rows.length + 1;
-        rows.push({ tag: `${rank}th`, rankTone: definition.result === 'top8' ? 'gold' : 'gray', teamId: null, placeholder: definition.result === 'top8' ? '待定（晋级名额）' : '待定（淘汰名额）' });
+        const suffix = rank === 1 ? 'st' : rank === 2 ? 'nd' : rank === 3 ? 'rd' : 'th';
+        rows.push({ tag: `${rank}${suffix}`, rankTone: definition.result === 'top8' ? 'gold' : 'gray', teamId: null, placeholder: definition.result === 'top8' ? '待定（晋级名额）' : '待定（淘汰名额）' });
       }
       return { id: definition.id, title: definition.title, theme: definition.result === 'top8' ? 'gold' : 'gray', slots: rows };
     }
@@ -749,17 +753,16 @@ export function generateSwissRound(eventId, options = {}, operator = 'admin') {
   let targetRound = options.roundNo ? Number(options.roundNo) : null;
   if (!targetRound) {
     for (const r of roundNumbers) {
-      if (r < 2) continue;
       const rMatches = allSwissMatches.filter((m) => Number(m.round_no) === r);
       if (rMatches.some((m) => m.status !== 'finished')) {
         targetRound = r;
         break;
       }
     }
-    if (!targetRound) targetRound = roundNumbers[roundNumbers.length - 1] || 2;
+    if (!targetRound) targetRound = roundNumbers[roundNumbers.length - 1] || 1;
   }
-  if (targetRound < 2 || targetRound > 5) {
-    throw new Error('roundNo must be between 2 and 5');
+  if (targetRound < 1 || targetRound > 5) {
+    throw new Error('roundNo must be between 1 and 5');
   }
 
   const standings = buildStandings(numericEventId);

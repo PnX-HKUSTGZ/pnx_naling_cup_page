@@ -3,7 +3,6 @@ import { fileURLToPath } from 'node:url';
 import { db, migrate, audit } from './db.js';
 import { ensureDefaultAdmin } from './auth.js';
 import { SOURCE_DATA } from './source-data.js';
-import { advanceKoFromStandings } from './calculator.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const TEAM_SCHOOL = 'PnX 校内队';
@@ -126,7 +125,7 @@ export function seedIfEmpty() {
                                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     const teamIds = new Map();
     SOURCE_DATA.BASE_TEAMS.forEach((team, index) => {
-      const result = insertTeam.run(eventId, team.id, team.code, team.name, TEAM_SCHOOL, team.name, team.logo || '', team.color, index + 1, 'active', team.totalDamage, team.kills, team.totalEcon, team.runeActive, team.avgScore);
+      const result = insertTeam.run(eventId, team.id, team.code, team.name, TEAM_SCHOOL, team.name, team.logo || '', team.color, index + 1, 'active', 0, 0, 0, 0, null);
       teamIds.set(team.id, Number(result.lastInsertRowid));
     });
 
@@ -147,54 +146,48 @@ export function seedIfEmpty() {
       insertMatch.run(eventId, stageIds.get('TRAINING'), code, null, '12-27', '时间待定', 0, index + 1, String(index + 1).padStart(2, '0'), 'BO1', 'C3-101', null, index, teamIds.get(redKey), teamIds.get(blueKey), null, null, 'upcoming', 'seed');
     });
 
-    const swissByes = [];
     let swissMatchNo = 1;
     for (const round of SOURCE_DATA.SWISS_ROUNDS_RAW) {
-      swissByes.push([round.round, teamIds.get(round.bye)]);
       for (const sourceMatch of round.matches) {
-        const status = sourceMatch.status === 'finished' ? 'finished' : sourceMatch.status === 'live' ? 'live' : 'upcoming';
         const code = sourceMatch.id;
-        const inserted = insertMatch.run(eventId, stageIds.get('SWISS'), code, 'A', '12-28', sourceMatch.time, round.round, swissMatchNo, String(swissMatchNo).padStart(2, '0'), 'BO1', 'C3-101', null, swissMatchNo - 1, teamIds.get(sourceMatch.red), teamIds.get(sourceMatch.blue), null, null, status, 'seed');
-        const matchId = Number(inserted.lastInsertRowid);
-        if (round.round <= 2 && sourceMatch.status === 'finished') {
-          insertResult(matchId, teamIds.get(sourceMatch.red), teamIds.get(sourceMatch.blue), sourceMatch.redScore, sourceMatch.blueScore, 'official', [`${sourceMatch.redScore}:${sourceMatch.blueScore}`]);
-          insertStats(matchId, teamIds.get(sourceMatch.red), sourceMatch.redScore, swissMatchNo);
-          insertStats(matchId, teamIds.get(sourceMatch.blue), sourceMatch.blueScore, swissMatchNo + 1);
-        } else if (code === 'R3-M1') {
-          insertResult(matchId, teamIds.get(sourceMatch.red), teamIds.get(sourceMatch.blue), sourceMatch.redScore, sourceMatch.blueScore, 'live_preview', [`进行中 (${sourceMatch.redScore}:${sourceMatch.blueScore})`], 'seed-live-preview');
-        }
+        insertMatch.run(eventId, stageIds.get('SWISS'), code, 'A', '12-28', sourceMatch.time, round.round, swissMatchNo, String(swissMatchNo).padStart(2, '0'), 'BO1', 'C3-101', null, swissMatchNo - 1, null, null, '待定', '待定', 'upcoming', 'seed');
         swissMatchNo += 1;
       }
     }
-    const insertBye = db.prepare('INSERT INTO swiss_round_byes(event_id,round_no,team_id,bye_points) VALUES(?,?,?,?)');
-    swissByes.forEach(([roundNo, teamId]) => insertBye.run(eventId, roundNo, teamId, 1));
 
     const koTimes = {
       QF1: '08:50-09:26', QF2: '09:30-10:06', QF3: '10:10-10:46', QF4: '10:50-11:26',
       SF1: '13:30-14:06', SF2: '14:12-14:48', '3RD': '15:06-15:42', FIN: '15:48-16:48'
+    };
+    const koPlaceholders = {
+      QF1: ['待定（第 1 名）', '待定（第 8 名）'],
+      QF2: ['待定（第 4 名）', '待定（第 5 名）'],
+      QF3: ['待定（第 2 名）', '待定（第 7 名）'],
+      QF4: ['待定（第 3 名）', '待定（第 6 名）'],
+      SF1: ['待定（QF1 胜者）', '待定（QF2 胜者）'],
+      SF2: ['待定（QF3 胜者）', '待定（QF4 胜者）'],
+      '3RD': ['待定（SF1 败者）', '待定（SF2 败者）'],
+      FIN: ['待定（SF1 胜者）', '待定（SF2 胜者）']
     };
     const koDefs = [
       ['QF1', 'BO3', 1, 1, 31, 0], ['QF2', 'BO3', 1, 2, 32, 1], ['QF3', 'BO3', 1, 3, 33, 2], ['QF4', 'BO3', 1, 4, 34, 3],
       ['SF1', 'BO3', 2, 5, 35, 0], ['SF2', 'BO3', 2, 6, 36, 1], ['3RD', 'BO3', 3, 7, 37, 1], ['FIN', 'BO5', 3, 8, 38, 0]
     ];
     for (const [code, bo, roundNo, matchNo, displayNo, bracketOrder] of koDefs) {
-      const placeholderA = code === 'SF1' ? '待定（QF1 胜者）' : code === 'SF2' ? '待定（QF3 胜者）' : code === '3RD' ? '待定（SF1 败者）' : code === 'FIN' ? '待定（SF1 胜者）' : null;
-      const placeholderB = code === 'SF1' ? '待定（QF2 胜者）' : code === 'SF2' ? '待定（QF4 胜者）' : code === '3RD' ? '待定（SF2 败者）' : code === 'FIN' ? '待定（SF2 胜者）' : null;
+      const [placeholderA, placeholderB] = koPlaceholders[code];
       insertMatch.run(eventId, stageIds.get('KO'), code, null, '12-29', koTimes[code], roundNo, matchNo, String(displayNo), bo, 'C3-101', `ko-${code.toLowerCase() === '3rd' ? '3rd' : code.toLowerCase()}`, bracketOrder, null, null, placeholderA, placeholderB, 'upcoming', 'seed');
     }
 
     seedTopology(eventId);
-    audit('seed', 'event', eventId, null, { eventId, teams: SOURCE_DATA.BASE_TEAMS.length, trainingMatches: 13, swissMatches: 30, koMatches: 8 }, 'system', 'default event seeded', eventId);
+    audit('seed', 'event', eventId, null, { eventId, teams: SOURCE_DATA.BASE_TEAMS.length, trainingMatches: 13, swissMatches: 30, koMatches: 8 }, 'system', 'clean pre-tournament seed (training only)', eventId);
     db.exec('COMMIT');
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch {}
     throw error;
   }
 
-  // Fill QF1/QF2/QF3/QF4 from the live R1+R2 standings after the seed is committed.
-  advanceKoFromStandings(eventId, 'system');
   ensureDefaultAdmin();
-  console.log(`Seeded event ${eventId} with 13 teams, 13 training matches, 30 Swiss matches and 8 KO matches`);
+  console.log(`Seeded event ${eventId} with 13 teams, 13 training matches, 30 empty Swiss slots and 8 empty KO slots`);
   return eventId;
 }
 

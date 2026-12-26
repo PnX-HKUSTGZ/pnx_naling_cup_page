@@ -172,6 +172,7 @@
           <div class="flex flex-wrap items-center gap-2">
             <select id="sch-swiss-round-select" class="admin-select" style="width:128px;min-height:29px;padding:3px 8px;font-size:12px;">
               <option value="">自动下一轮</option>
+              <option value="1">瑞士轮 R1</option>
               <option value="2">瑞士轮 R2</option>
               <option value="3">瑞士轮 R3</option>
               <option value="4">瑞士轮 R4</option>

@@ -56,13 +56,18 @@
       return dir * compareTieBreak(a, b);
     });
 
+    const hasAnySwissProgress = rows.some(t => (t.w > 0 || t.l > 0 || t.bye > 0 || t.points > 0));
+
     body.innerHTML = rows.map((t, index) => {
       const rank = Number.isFinite(Number(t.seed)) && Number(t.seed) > 0 ? Number(t.seed) : (index + 1);
       const isTop8 = rank <= 8;
+      const statusHtml = hasAnySwissProgress
+        ? `<span class="standings-status ${isTop8 ? 'is-advanced' : 'is-out'}">${isTop8 ? '晋级八强' : '未晋级'}</span>`
+        : `<span class="standings-status is-out">待开赛</span>`;
       const oppText = String(t.opponentScore);
       const diffText = t.diff > 0 ? `+${t.diff}` : String(t.diff);
       const overrideMark = t.isOverridden ? '<span title="包含手动覆盖修正" style="margin-left:6px;font-size:10px;padding:1px 5px;border-radius:9999px;border:1px solid rgba(245,158,11,0.55);color:#fbbf24;background:rgba(245,158,11,0.12);vertical-align:middle;">覆盖</span>' : '';
-      const leaderCls = index === 0 ? ' is-leader' : '';
+      const leaderCls = hasAnySwissProgress && index === 0 ? ' is-leader' : '';
       const oppTitle = `对手分(Buchholz)：${oppText} · 净胜分：${diffText} · 总得分：${t.scoreFor}`;
 
       return `
@@ -88,9 +93,7 @@
             ${t.points}
           </td>
           <td class="standings-td standings-td--status">
-            <span class="standings-status ${isTop8 ? 'is-advanced' : 'is-out'}">
-              ${isTop8 ? '晋级八强' : '未晋级'}
-            </span>
+            ${statusHtml}
           </td>
         </tr>
       `;

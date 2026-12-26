@@ -29,7 +29,7 @@
 - `status`: `"published"`
 - `scoring_rule_version`: `"swiss-v1"`
 
-### 2.2 13 支校内赛队伍（与 `reference/校内赛名单.md` 和设计稿对齐）
+### 2.2 13 支校内赛队伍（与 `reference/rm27/校内赛名单.md` 和设计稿对齐）
 种子数据中的 `team_key` 严格使用 `t01` ~ `t13`：
 
 | `team_key` | `name` | `code` | `color` | `seed` |

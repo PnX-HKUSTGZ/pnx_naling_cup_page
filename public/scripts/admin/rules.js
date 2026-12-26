@@ -168,7 +168,7 @@
                       <td class="text-center admin-mono text-[#9bb2cd]">${lv.threshold ?? '—'}</td>
                       <td class="text-right whitespace-nowrap">
                         <button type="button" class="admin-btn admin-btn--sm" data-edit-lv="${esc(lv.id)}">编辑</button>
-                        <button type="button" class="admin-btn admin-btn--danger admin-btn--sm ml-1" data-del-lv="${esc(lv.id)}">删</button>
+                        <button type="button" class="admin-btn admin-btn--danger admin-btn--sm ml-1" data-del-lv="${esc(lv.id)}" title="删除" aria-label="删除"><svg class="w-3.5 h-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
                       </td>
                     </tr>
                   `).join('') : `<tr><td colspan="6" class="text-center py-6 text-xs text-[#7e98b8]">暂无兑换等级</td></tr>`}

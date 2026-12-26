@@ -141,9 +141,13 @@ export function seedIfEmpty() {
       (event_id,stage_id,match_code,group_code,date_key,time_slot,round_no,match_no,display_no,bo_format,arena,bracket_node_id,bracket_order,red_team_id,blue_team_id,red_placeholder,blue_placeholder,status,source_ref)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
+    const TRAINING_TIMES = [
+      '19:30-19:42', '19:45-19:57', '20:00-20:12', '20:15-20:27', '20:30-20:42', '20:45-20:57',
+      '21:15-21:27', '21:30-21:42', '21:45-21:57', '22:00-22:12', '22:15-22:27', '22:30-22:42', '22:45-22:57'
+    ];
     SOURCE_DATA.TRAINING_PAIRINGS.forEach(([redKey, blueKey], index) => {
       const code = `TR-${String(index + 1).padStart(2, '0')}`;
-      insertMatch.run(eventId, stageIds.get('TRAINING'), code, null, '12-27', '时间待定', 0, index + 1, String(index + 1).padStart(2, '0'), 'BO1', 'C3-101', null, index, teamIds.get(redKey), teamIds.get(blueKey), null, null, 'upcoming', 'seed');
+      insertMatch.run(eventId, stageIds.get('TRAINING'), code, null, '12-27', TRAINING_TIMES[index] || '时间待定', 0, index + 1, String(index + 1).padStart(2, '0'), 'BO1', 'C3-101', null, index, teamIds.get(redKey), teamIds.get(blueKey), null, null, 'upcoming', 'seed');
     });
 
     let swissMatchNo = 1;

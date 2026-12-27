@@ -351,7 +351,7 @@
           '<div><label class="admin-label">当前小局状态</label><select id="sg-status" class="admin-select"' + (hasBothTeams ? '' : ' disabled') + '>' + statusOptions(game.status || 'upcoming') + '</select></div>' +
           '<button type="button" id="sg-save-status" class="admin-btn admin-btn--sm"' + (hasBothTeams ? '' : ' disabled') + '>保存状态</button>' +
         '</div>' +
-        '<div class="text-xs text-[#9bb2cd]">总览不可直接修改；请点击红方或蓝方卡片右上角「<b class="text-white">+ 录分</b>」按分区提交（防多人录分冲突）。</div>' +
+        '<div class="text-xs text-[#9bb2cd]">总览不可直接修改；请点击红方或蓝方卡片右上角「<b class="text-white">+ 录分</b>」按分区提交。</div>' +
       '</div>' +
       '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">' +
         renderReadOnlySideCard('red', game, state.levels, config, state.latestMatch, hasBothTeams) +

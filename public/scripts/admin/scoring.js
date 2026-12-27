@@ -348,8 +348,8 @@
       '</div>' +
       '<div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.04] border border-white/10">' +
         '<div class="flex items-end gap-2">' +
-          '<div><label class="admin-label">当前小局状态</label><select id="sg-status" class="admin-select"' + (hasBothTeams ? '' : ' disabled') + '>' + statusOptions(game.status || 'upcoming') + '</select></div>' +
-          '<button type="button" id="sg-save-status" class="admin-btn admin-btn--sm"' + (hasBothTeams ? '' : ' disabled') + '>保存状态</button>' +
+          '<div><label class="admin-label">当前小局状态</label><select id="sg-status" class="admin-select" style="height:36px;"' + (hasBothTeams ? '' : ' disabled') + '>' + statusOptions(game.status || 'upcoming') + '</select></div>' +
+          '<button type="button" id="sg-save-status" class="admin-btn"' + (hasBothTeams ? '' : ' disabled') + '>保存状态</button>' +
         '</div>' +
         '<div class="text-xs text-[#9bb2cd]">总览不可直接修改；请点击红方或蓝方卡片右上角「<b class="text-white">+ 录分</b>」按分区提交。</div>' +
       '</div>' +

@@ -108,7 +108,7 @@
     const gameNo = activeGame ? activeGame.gameNo : 1;
     const gameStatus = activeGame ? (activeGame.status || 'upcoming') : 'upcoming';
     const gameStatusLabel = STATUS_TEXT[gameStatus] || '';
-    const kickerText = `GAME ${gameNo} · 第 ${gameNo} 局实时比分${gameStatusLabel ? ' · ' + gameStatusLabel : ''}`;
+    const kickerText = `GAME ${gameNo} · 第 ${gameNo} 局${gameStatusLabel ? ' · ' + gameStatusLabel : ''}`;
 
     const gameFin = hasLiveScore && gameStatus === 'finished';
     const gameRedMuted = !hasLiveScore || (gameFin && activeGame.winnerSide === 'blue');

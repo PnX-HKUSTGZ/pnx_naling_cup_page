@@ -228,6 +228,13 @@ export function migrate() {
 
   addColumn('bracket_nodes', 'slots_json', "TEXT DEFAULT '[]'");
 
+  addColumn('match_games', 'red_length_mm', 'REAL');
+  addColumn('match_games', 'red_width_mm', 'REAL');
+  addColumn('match_games', 'red_height_mm', 'REAL');
+  addColumn('match_games', 'blue_length_mm', 'REAL');
+  addColumn('match_games', 'blue_width_mm', 'REAL');
+  addColumn('match_games', 'blue_height_mm', 'REAL');
+
   // Foreign key enforcement must remain on after migrations.
   db.exec('PRAGMA foreign_keys = ON;');
   try {

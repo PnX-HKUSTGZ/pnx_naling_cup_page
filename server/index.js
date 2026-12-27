@@ -160,12 +160,16 @@ function buildGameResponse(gameRow, exchangeRows, levels, scoringConfig) {
       appliedMultiplier: Number(e.applied_multiplier || 0),
       score: Number(e.score || 0)
     }));
+  const optNum = (v) => (v === null || v === undefined ? null : Number(v));
   const redInput = {
     useSimple: Boolean(gameRow.red_use_simple),
     yellowCards: Number(gameRow.red_yellow_cards || 0),
     redCard: Boolean(gameRow.red_red_card),
-    weightKg: gameRow.red_weight_kg === null || gameRow.red_weight_kg === undefined ? null : Number(gameRow.red_weight_kg),
-    maxDimMm: gameRow.red_max_dim_mm === null || gameRow.red_max_dim_mm === undefined ? null : Number(gameRow.red_max_dim_mm),
+    weightKg: optNum(gameRow.red_weight_kg),
+    lengthMm: optNum(gameRow.red_length_mm),
+    widthMm: optNum(gameRow.red_width_mm),
+    heightMm: optNum(gameRow.red_height_mm),
+    maxDimMm: optNum(gameRow.red_max_dim_mm),
     specPenaltyPct: Number(gameRow.red_spec_penalty_pct || 0),
     manualAdjust: Number(gameRow.red_manual_adjust || 0),
     entries: entriesFor('red')
@@ -174,8 +178,11 @@ function buildGameResponse(gameRow, exchangeRows, levels, scoringConfig) {
     useSimple: Boolean(gameRow.blue_use_simple),
     yellowCards: Number(gameRow.blue_yellow_cards || 0),
     redCard: Boolean(gameRow.blue_red_card),
-    weightKg: gameRow.blue_weight_kg === null || gameRow.blue_weight_kg === undefined ? null : Number(gameRow.blue_weight_kg),
-    maxDimMm: gameRow.blue_max_dim_mm === null || gameRow.blue_max_dim_mm === undefined ? null : Number(gameRow.blue_max_dim_mm),
+    weightKg: optNum(gameRow.blue_weight_kg),
+    lengthMm: optNum(gameRow.blue_length_mm),
+    widthMm: optNum(gameRow.blue_width_mm),
+    heightMm: optNum(gameRow.blue_height_mm),
+    maxDimMm: optNum(gameRow.blue_max_dim_mm),
     specPenaltyPct: Number(gameRow.blue_spec_penalty_pct || 0),
     manualAdjust: Number(gameRow.blue_manual_adjust || 0),
     entries: entriesFor('blue')
@@ -216,8 +223,14 @@ function gameAuditSnapshot(gameRow, match) {
     redRedCard: Boolean(gameRow.red_red_card),
     blueRedCard: Boolean(gameRow.blue_red_card),
     redWeightKg: gameRow.red_weight_kg,
+    redLengthMm: gameRow.red_length_mm,
+    redWidthMm: gameRow.red_width_mm,
+    redHeightMm: gameRow.red_height_mm,
     redMaxDimMm: gameRow.red_max_dim_mm,
     blueWeightKg: gameRow.blue_weight_kg,
+    blueLengthMm: gameRow.blue_length_mm,
+    blueWidthMm: gameRow.blue_width_mm,
+    blueHeightMm: gameRow.blue_height_mm,
     blueMaxDimMm: gameRow.blue_max_dim_mm,
     redSpecPenaltyPct: Number(gameRow.red_spec_penalty_pct || 0),
     blueSpecPenaltyPct: Number(gameRow.blue_spec_penalty_pct || 0),
@@ -445,17 +458,22 @@ async function handle(req, res) {
       run(`INSERT INTO match_games(
             match_id,game_no,status,result_status,
             red_use_simple,blue_use_simple,red_yellow_cards,blue_yellow_cards,red_red_card,blue_red_card,
-            red_weight_kg,red_max_dim_mm,blue_weight_kg,blue_max_dim_mm,
+            red_weight_kg,red_length_mm,red_width_mm,red_height_mm,red_max_dim_mm,
+            blue_weight_kg,blue_length_mm,blue_width_mm,blue_height_mm,blue_max_dim_mm,
             red_spec_penalty_pct,blue_spec_penalty_pct,red_manual_adjust,blue_manual_adjust,
             red_raw_score,blue_raw_score,red_final_score,blue_final_score,winner_side,reason,updated_by,updated_at
-          ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+          ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
           ON CONFLICT(match_id,game_no) DO UPDATE SET
             status=excluded.status, result_status=excluded.result_status,
             red_use_simple=excluded.red_use_simple, blue_use_simple=excluded.blue_use_simple,
             red_yellow_cards=excluded.red_yellow_cards, blue_yellow_cards=excluded.blue_yellow_cards,
             red_red_card=excluded.red_red_card, blue_red_card=excluded.blue_red_card,
-            red_weight_kg=excluded.red_weight_kg, red_max_dim_mm=excluded.red_max_dim_mm,
-            blue_weight_kg=excluded.blue_weight_kg, blue_max_dim_mm=excluded.blue_max_dim_mm,
+            red_weight_kg=excluded.red_weight_kg, red_length_mm=excluded.red_length_mm,
+            red_width_mm=excluded.red_width_mm, red_height_mm=excluded.red_height_mm,
+            red_max_dim_mm=excluded.red_max_dim_mm,
+            blue_weight_kg=excluded.blue_weight_kg, blue_length_mm=excluded.blue_length_mm,
+            blue_width_mm=excluded.blue_width_mm, blue_height_mm=excluded.blue_height_mm,
+            blue_max_dim_mm=excluded.blue_max_dim_mm,
             red_spec_penalty_pct=excluded.red_spec_penalty_pct, blue_spec_penalty_pct=excluded.blue_spec_penalty_pct,
             red_manual_adjust=excluded.red_manual_adjust, blue_manual_adjust=excluded.blue_manual_adjust,
             red_raw_score=excluded.red_raw_score, blue_raw_score=excluded.blue_raw_score,
@@ -465,7 +483,8 @@ async function handle(req, res) {
         id, gameNo, status, resultStatus,
         redCalc.useSimple ? 1 : 0, blueCalc.useSimple ? 1 : 0,
         redCalc.yellowCards, blueCalc.yellowCards, redCalc.redCard ? 1 : 0, blueCalc.redCard ? 1 : 0,
-        redCalc.weightKg, redCalc.maxDimMm, blueCalc.weightKg, blueCalc.maxDimMm,
+        redCalc.weightKg, redCalc.lengthMm, redCalc.widthMm, redCalc.heightMm, redCalc.maxDimMm,
+        blueCalc.weightKg, blueCalc.lengthMm, blueCalc.widthMm, blueCalc.heightMm, blueCalc.maxDimMm,
         redCalc.specPenaltyPct, blueCalc.specPenaltyPct, redCalc.manualAdjust, blueCalc.manualAdjust,
         redCalc.rawScore, blueCalc.rawScore, redCalc.finalScore, blueCalc.finalScore,
         winnerSide, reason, user.username

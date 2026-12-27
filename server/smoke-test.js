@@ -205,6 +205,16 @@ try {
   const expectedWeightScore = Math.floor(100 * (1 - 0.6 * Math.pow(0.25, 1.5)) + 0.5);
   assert(overweight.game.redFinalScore === expectedWeightScore, 'overweight penalty formula mismatch');
 
+  const oversizeLwh = await request(`/api/admin/matches/${tr02.dbId}/games/1`, {
+    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', resultStatus: 'official', reason: 'LWH inspection rule', red: gameSide({ useSimple: true, lengthMm: 380, widthMm: 500, heightMm: 350, entries: [{ zone: 'simple', oreType: 'energy', quantity: 2 }] }), blue: gameSide() })
+  });
+  const expectedDimScore = Math.floor(100 * (1 - 1.5 * Math.pow(0.25, 1.5)) + 0.5);
+  assert(oversizeLwh.game.red.lengthMm === 380 && oversizeLwh.game.red.widthMm === 500 && oversizeLwh.game.red.heightMm === 350 && oversizeLwh.game.red.maxDimMm === 500, 'LWH fields must persist and derive maxDimMm');
+  assert(oversizeLwh.game.redFinalScore === expectedDimScore, 'LWH oversize penalty formula mismatch');
+  const lwhAudit = (await request(`/api/admin/matches/${tr02.dbId}/games`, { headers: jsonHeaders(token) })).audits.find((a) => a.entity_type === 'match_game' && a.reason === 'LWH inspection rule');
+  const lwhAfter = lwhAudit ? JSON.parse(lwhAudit.after_json || '{}') : {};
+  assert(lwhAfter.redLengthMm === 380 && lwhAfter.redWidthMm === 500 && lwhAfter.redHeightMm === 350 && lwhAfter.redMaxDimMm === 500, 'LWH fields must be saved in audit_log');
+
   const redCard = await request(`/api/admin/matches/${tr02.dbId}/games/1`, {
     method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', resultStatus: 'official', reason: 'red card rule', red: gameSide({ useSimple: true, redCard: true, entries: [{ zone: 'simple', oreType: 'energy', quantity: 10 }] }), blue: gameSide({ useSimple: true, entries: [{ zone: 'simple', oreType: 'energy', quantity: 1 }] }) })
   });

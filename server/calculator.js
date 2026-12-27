@@ -263,13 +263,22 @@ export function computeGameSide(sideInput, levels, scoringConfig) {
   pegScore = Number(pegScore.toFixed(2));
   const rawScore = Number((simpleScore + visionScore + stepScore + pegScore).toFixed(2));
 
-  const weightKg = input.weightKg !== undefined && input.weightKg !== '' && input.weightKg !== null ? Number(input.weightKg) : null;
-  const maxDimMm = input.maxDimMm !== undefined && input.maxDimMm !== '' && input.maxDimMm !== null ? Number(input.maxDimMm) : null;
+  const parseOptionalDim = (value) => {
+    if (value === undefined || value === '' || value === null) return null;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const weightKg = parseOptionalDim(input.weightKg);
+  const lengthMm = parseOptionalDim(input.lengthMm);
+  const widthMm = parseOptionalDim(input.widthMm);
+  const heightMm = parseOptionalDim(input.heightMm);
+  const providedDims = [lengthMm, widthMm, heightMm].filter((d) => d !== null);
+  const maxDimMm = providedDims.length ? Math.max(...providedDims) : parseOptionalDim(input.maxDimMm);
   let specPenalty = 0;
-  if ((weightKg !== null && Number.isFinite(weightKg) && weightKg > cfg.penalties.maxWeightKg)
-    || (maxDimMm !== null && Number.isFinite(maxDimMm) && maxDimMm > cfg.penalties.maxDimMm)) {
-    const rm = weightKg !== null && Number.isFinite(weightKg) ? Math.max(0, (weightKg - cfg.penalties.maxWeightKg) / cfg.penalties.maxWeightKg) : 0;
-    const rd = maxDimMm !== null && Number.isFinite(maxDimMm) ? Math.max(0, (maxDimMm - cfg.penalties.maxDimMm) / cfg.penalties.maxDimMm) : 0;
+  if ((weightKg !== null && weightKg > cfg.penalties.maxWeightKg)
+    || (maxDimMm !== null && maxDimMm > cfg.penalties.maxDimMm)) {
+    const rm = weightKg !== null ? Math.max(0, (weightKg - cfg.penalties.maxWeightKg) / cfg.penalties.maxWeightKg) : 0;
+    const rd = maxDimMm !== null ? Math.max(0, (maxDimMm - cfg.penalties.maxDimMm) / cfg.penalties.maxDimMm) : 0;
     specPenalty = Math.min(1, 0.6 * (rm ** 1.5) + 1.5 * (rd ** 1.5));
   } else {
     specPenalty = Math.min(1, Math.max(0, Number(input.specPenaltyPct || 0)) / 100);
@@ -293,8 +302,11 @@ export function computeGameSide(sideInput, levels, scoringConfig) {
     stepScore,
     pegScore,
     rawScore,
-    weightKg: weightKg !== null && Number.isFinite(weightKg) ? weightKg : null,
-    maxDimMm: maxDimMm !== null && Number.isFinite(maxDimMm) ? maxDimMm : null,
+    weightKg,
+    lengthMm,
+    widthMm,
+    heightMm,
+    maxDimMm,
     specPenaltyPct: Number((specPenalty * 100).toFixed(2)),
     yellowCards,
     redCard,
@@ -1230,6 +1242,9 @@ export function recalculateEventGames(eventId, operator = 'admin', reason = 'sco
       yellowCards: g.red_yellow_cards,
       redCard: Boolean(g.red_red_card),
       weightKg: g.red_weight_kg,
+      lengthMm: g.red_length_mm,
+      widthMm: g.red_width_mm,
+      heightMm: g.red_height_mm,
       maxDimMm: g.red_max_dim_mm,
       specPenaltyPct: g.red_spec_penalty_pct,
       manualAdjust: g.red_manual_adjust,
@@ -1240,6 +1255,9 @@ export function recalculateEventGames(eventId, operator = 'admin', reason = 'sco
       yellowCards: g.blue_yellow_cards,
       redCard: Boolean(g.blue_red_card),
       weightKg: g.blue_weight_kg,
+      lengthMm: g.blue_length_mm,
+      widthMm: g.blue_width_mm,
+      heightMm: g.blue_height_mm,
       maxDimMm: g.blue_max_dim_mm,
       specPenaltyPct: g.blue_spec_penalty_pct,
       manualAdjust: g.blue_manual_adjust,
@@ -1255,9 +1273,9 @@ export function recalculateEventGames(eventId, operator = 'admin', reason = 'sco
     else winnerSide = 'draw';
 
     run(`UPDATE match_games SET red_raw_score=?, blue_raw_score=?, red_final_score=?, blue_final_score=?,
-         red_spec_penalty_pct=?, blue_spec_penalty_pct=?, winner_side=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+         red_max_dim_mm=?, blue_max_dim_mm=?, red_spec_penalty_pct=?, blue_spec_penalty_pct=?, winner_side=?, updated_at=CURRENT_TIMESTAMP WHERE id=?`,
     [redCalc.rawScore, blueCalc.rawScore, redCalc.finalScore, blueCalc.finalScore,
-      redCalc.specPenaltyPct, blueCalc.specPenaltyPct, winnerSide, Number(g.id)]);
+      redCalc.maxDimMm, blueCalc.maxDimMm, redCalc.specPenaltyPct, blueCalc.specPenaltyPct, winnerSide, Number(g.id)]);
     run('DELETE FROM match_game_exchanges WHERE game_id=?', [Number(g.id)]);
     const ins = db.prepare(`INSERT INTO match_game_exchanges
       (game_id,match_id,side,team_id,zone,level_code,level_order,ore_type,quantity,base_value,applied_multiplier,score)

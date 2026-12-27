@@ -68,7 +68,7 @@
     return teamCard && teamCard.renderTeamLogo ? teamCard.renderTeamLogo({ name: name, code: code, logo: logo || '' }, { className: 'team-card-logo stats-team-logo' }) : '';
   }
   function savedSide(game, side) {
-    return game && game[side] ? game[side] : { useSimple: false, entries: [], yellowCards: 0, redCard: false, weightKg: null, maxDimMm: null, manualAdjust: 0 };
+    return game && game[side] ? game[side] : { useSimple: false, entries: [], yellowCards: 0, redCard: false, weightKg: null, lengthMm: null, widthMm: null, heightMm: null, maxDimMm: null, manualAdjust: 0 };
   }
   function entryMap(side) {
     const map = new Map();
@@ -112,19 +112,22 @@
     ['step', 'peg'].forEach(zone => {
       html += '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">' + esc(ZONE_LABELS[zone]) + '</h4><span class="admin-mono text-[#60a5fa] text-xs" data-effective-multiplier="' + side + '.' + zone + '">×0</span></div><div class="grid grid-cols-3 gap-2">' + renderZoneRows(side, zone, entries, config) + '</div><div class="text-right text-xs mt-2 text-[#9bb2cd]">小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.' + zone + '">0</span></div></div>';
     });
-    html += '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><h4 class="text-xs font-bold text-white mb-2">罚分与车检</h4><div class="grid grid-cols-2 sm:grid-cols-5 gap-2">' +
+    html += '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">检录</h4><span class="text-[10.5px] text-[#9bb2cd] admin-mono" data-inspection-badge="' + side + '">未录入尺寸</span></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2">' +
+      '<div><label class="admin-label">整车重量 (kg)</label><input type="number" min="0" step="0.01" class="admin-input admin-mono" data-side-field="' + side + '.weightKg" value="' + (saved.weightKg === null || saved.weightKg === undefined ? '' : esc(saved.weightKg)) + '" /></div>' +
+      '<div><label class="admin-label">长 L (mm)</label><input type="number" min="0" step="1" class="admin-input admin-mono" data-side-field="' + side + '.lengthMm" value="' + (saved.lengthMm === null || saved.lengthMm === undefined ? '' : esc(saved.lengthMm)) + '" /></div>' +
+      '<div><label class="admin-label">宽 W (mm)</label><input type="number" min="0" step="1" class="admin-input admin-mono" data-side-field="' + side + '.widthMm" value="' + (saved.widthMm === null || saved.widthMm === undefined ? '' : esc(saved.widthMm)) + '" /></div>' +
+      '<div><label class="admin-label">高 H (mm)</label><input type="number" min="0" step="1" class="admin-input admin-mono" data-side-field="' + side + '.heightMm" value="' + (saved.heightMm === null || saved.heightMm === undefined ? '' : esc(saved.heightMm)) + '" /></div></div></div>' +
+      '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><h4 class="text-xs font-bold text-white mb-2">判罚</h4><div class="grid grid-cols-3 gap-2">' +
       '<div><label class="admin-label">黄牌数</label><input type="number" min="0" step="1" class="admin-input admin-mono" data-side-field="' + side + '.yellowCards" value="' + esc(saved.yellowCards || 0) + '" /></div>' +
       '<div><label class="admin-label">红牌判负</label><label class="flex h-9 items-center gap-2 text-xs text-[#fca5a5]"><input type="checkbox" class="accent-[#ef4444]" data-side-field="' + side + '.redCard" ' + (saved.redCard ? 'checked' : '') + ' />判负</label></div>' +
-      '<div><label class="admin-label">整车重量 kg</label><input type="number" min="0" step="0.01" class="admin-input admin-mono" data-side-field="' + side + '.weightKg" value="' + (saved.weightKg === null || saved.weightKg === undefined ? '' : esc(saved.weightKg)) + '" /></div>' +
-      '<div><label class="admin-label">最大展开尺寸 mm</label><input type="number" min="0" step="1" class="admin-input admin-mono" data-side-field="' + side + '.maxDimMm" value="' + (saved.maxDimMm === null || saved.maxDimMm === undefined ? '' : esc(saved.maxDimMm)) + '" /></div>' +
       '<div><label class="admin-label">人工加减分</label><input type="number" step="0.01" class="admin-input admin-mono" data-side-field="' + side + '.manualAdjust" value="' + esc(saved.manualAdjust || 0) + '" /></div></div></div>' +
-      '<div class="mt-3 rounded-lg bg-black/25 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-[#9bb2cd]">原始分 <b class="admin-mono text-white" data-summary="' + side + '.rawScore">0</b></span><span class="text-[#9bb2cd]">车检扣分 <b class="admin-mono text-[#fbbf24]" data-summary="' + side + '.specPenaltyPct">0%</b></span><span class="text-[#9bb2cd]">黄牌扣分 <b class="admin-mono text-[#fbbf24]" data-summary="' + side + '.yellowPenaltyPct">0%</b></span><span class="text-[#9bb2cd]">总扣分 <b class="admin-mono text-[#fbbf24]" data-summary="' + side + '.totalPenaltyPct">0%</b></span><span class="text-white font-bold">最终得分 <b class="admin-mono text-lg ' + (red ? 'text-red-300' : 'text-blue-300') + '" data-summary="' + side + '.finalScore">0</b></span><span class="admin-badge is-danger hidden" data-summary="' + side + '.forfeit">判负</span></div></div></div>';
+      '<div class="mt-3 rounded-lg bg-black/25 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 text-xs"><span class="text-[#9bb2cd]">原始分 <b class="admin-mono text-white" data-summary="' + side + '.rawScore">0</b></span><span class="text-[#9bb2cd]">检录扣分 <b class="admin-mono text-[#fbbf24]" data-summary="' + side + '.specPenaltyPct">0%</b></span><span class="text-[#9bb2cd]">黄牌扣分 <b class="admin-mono text-[#fbbf24]" data-summary="' + side + '.yellowPenaltyPct">0%</b></span><span class="text-[#9bb2cd]">总扣分 <b class="admin-mono text-[#fbbf24]" data-summary="' + side + '.totalPenaltyPct">0%</b></span><span class="text-white font-bold">最终得分 <b class="admin-mono text-lg ' + (red ? 'text-red-300' : 'text-blue-300') + '" data-summary="' + side + '.finalScore">0</b></span><span class="admin-badge is-danger hidden" data-summary="' + side + '.forfeit">判负</span></div></div></div>';
     return html;
   }
 
   function getGame(state, gameNo) {
     return state.games.find(game => Number(game.gameNo) === Number(gameNo)) || {
-      gameNo: gameNo, status: 'upcoming', resultStatus: 'draft', red: { useSimple: false, entries: [], yellowCards: 0, redCard: false, weightKg: null, maxDimMm: null, manualAdjust: 0 }, blue: { useSimple: false, entries: [], yellowCards: 0, redCard: false, weightKg: null, maxDimMm: null, manualAdjust: 0 }, redFinalScore: 0, blueFinalScore: 0, winnerSide: null
+      gameNo: gameNo, status: 'upcoming', resultStatus: 'draft', red: { useSimple: false, entries: [], yellowCards: 0, redCard: false, weightKg: null, lengthMm: null, widthMm: null, heightMm: null, maxDimMm: null, manualAdjust: 0 }, blue: { useSimple: false, entries: [], yellowCards: 0, redCard: false, weightKg: null, lengthMm: null, widthMm: null, heightMm: null, maxDimMm: null, manualAdjust: 0 }, redFinalScore: 0, blueFinalScore: 0, winnerSide: null
     };
   }
 
@@ -181,8 +184,17 @@
     });
     Object.keys(zoneScores).forEach(zone => { zoneScores[zone] = Number(zoneScores[zone].toFixed(2)); });
     const rawScore = Number((zoneScores.simple + zoneScores.vision + zoneScores.step + zoneScores.peg).toFixed(2));
-    const weightKg = input && input.weightKg !== '' && input.weightKg !== null && input.weightKg !== undefined ? numberValue(input.weightKg, null) : null;
-    const maxDimMm = input && input.maxDimMm !== '' && input.maxDimMm !== null && input.maxDimMm !== undefined ? numberValue(input.maxDimMm, null) : null;
+    const parseDim = value => {
+      if (value === '' || value === null || value === undefined) return null;
+      const n = Number(value);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    };
+    const weightKg = parseDim(input && input.weightKg);
+    const lengthMm = parseDim(input && input.lengthMm);
+    const widthMm = parseDim(input && input.widthMm);
+    const heightMm = parseDim(input && input.heightMm);
+    const providedDims = [lengthMm, widthMm, heightMm].filter(d => d !== null);
+    const maxDimMm = providedDims.length ? Math.max.apply(null, providedDims) : parseDim(input && input.maxDimMm);
     let specPenalty = 0;
     if ((weightKg !== null && weightKg > config.penalties.maxWeightKg) || (maxDimMm !== null && maxDimMm > config.penalties.maxDimMm)) {
       const weightRatio = weightKg === null ? 0 : Math.max(0, (weightKg - config.penalties.maxWeightKg) / config.penalties.maxWeightKg);
@@ -196,7 +208,7 @@
     const manualAdjust = numberValue(input && input.manualAdjust, 0);
     const finalScore = Math.max(0, Number((afterPenalty + manualAdjust).toFixed(2)));
     const redCard = Boolean(input && input.redCard);
-    return { useSimple: useSimple, entries: normalizedEntries, zoneScores: zoneScores, rawScore: rawScore, specPenaltyPct: specPenalty * 100, yellowCards: yellowCards, yellowPenaltyPct: yellowPenalty * 100, totalPenaltyPct: totalPenalty * 100, manualAdjust: manualAdjust, finalScore: finalScore, forfeited: redCard || yellowCards >= config.penalties.redCardYellowThreshold, visionUnlocked: visionUnlocked, visionMaxLevel: visionMaxLevel, visionMaxCode: visionMaxCode, effectiveMultiplier: effectiveMultiplier };
+    return { useSimple: useSimple, entries: normalizedEntries, zoneScores: zoneScores, rawScore: rawScore, weightKg: weightKg, lengthMm: lengthMm, widthMm: widthMm, heightMm: heightMm, maxDimMm: maxDimMm, specPenaltyPct: specPenalty * 100, yellowCards: yellowCards, yellowPenaltyPct: yellowPenalty * 100, totalPenaltyPct: totalPenalty * 100, manualAdjust: manualAdjust, finalScore: finalScore, forfeited: redCard || yellowCards >= config.penalties.redCardYellowThreshold, visionUnlocked: visionUnlocked, visionMaxLevel: visionMaxLevel, visionMaxCode: visionMaxCode, effectiveMultiplier: effectiveMultiplier };
   }
 
   function readSide(modalBody, side) {
@@ -210,7 +222,12 @@
       const quantity = quantityValue(element.value);
       if (quantity) entries.push({ zone: element.dataset.entryZone, levelCode: element.dataset.entryLevel || '', oreType: element.dataset.entryOre, quantity: quantity });
     });
-    return { useSimple: Boolean(readField('useSimple')), yellowCards: quantityValue(readField('yellowCards')), redCard: Boolean(readField('redCard')), weightKg: readField('weightKg') === '' ? null : numberValue(readField('weightKg'), null), maxDimMm: readField('maxDimMm') === '' ? null : numberValue(readField('maxDimMm'), null), manualAdjust: numberValue(readField('manualAdjust'), 0), entries: entries };
+    const optionalDim = field => {
+      const raw = readField(field);
+      if (raw === '' || raw === null || raw === undefined) return null;
+      return numberValue(raw, null);
+    };
+    return { useSimple: Boolean(readField('useSimple')), yellowCards: quantityValue(readField('yellowCards')), redCard: Boolean(readField('redCard')), weightKg: optionalDim('weightKg'), lengthMm: optionalDim('lengthMm'), widthMm: optionalDim('widthMm'), heightMm: optionalDim('heightMm'), manualAdjust: numberValue(readField('manualAdjust'), 0), entries: entries };
   }
 
   function readLocalGame(modalBody, state) {
@@ -311,6 +328,16 @@
         if (simpleToggle) simpleToggle.checked = true;
       }
       if (notice) notice.classList.toggle('hidden', !(calc.useSimple && hasSimpleQuantity));
+      const inspectionBadge = modalBody.querySelector('[data-inspection-badge="' + side + '"]');
+      if (inspectionBadge) {
+        if (calc.maxDimMm !== null) {
+          inspectionBadge.textContent = 'max(L,W,H) ' + calc.maxDimMm + 'mm' + (calc.specPenaltyPct > 0 ? ' · 扣分 ' + calc.specPenaltyPct.toFixed(2) + '%' : ' · 合规');
+        } else if (calc.specPenaltyPct > 0) {
+          inspectionBadge.textContent = '重量超限 · 扣分 ' + calc.specPenaltyPct.toFixed(2) + '%';
+        } else {
+          inspectionBadge.textContent = '未录入尺寸';
+        }
+      }
       const unlock = modalBody.querySelector('[data-unlock-state="' + side + '"]');
       if (unlock) unlock.textContent = calc.useSimple ? '台阶/插杆（简单模式倍率）' : '台阶/插杆默认解锁（常规倍率）';
       ['simple', 'vision', 'step', 'peg'].forEach(zone => {

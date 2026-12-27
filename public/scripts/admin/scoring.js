@@ -107,7 +107,7 @@
     const teamLogo = red ? match.redLogo : match.blueLogo;
     let html = '<div class="score-side-card ' + (red ? 'is-red' : 'is-blue') + '" data-side-card="' + side + '">' +
       '<div class="flex items-center justify-between gap-3 pb-2.5 border-b ' + border + '"><div class="flex items-center gap-2 min-w-0"><span class="px-2 py-0.5 rounded text-[11px] font-bold ' + (red ? 'bg-red-500/25 text-red-300 border border-red-400/40' : 'bg-blue-500/25 text-blue-300 border border-blue-400/40') + '">' + (red ? '红方' : '蓝方') + '</span>' + renderLogo(teamName, teamKey, teamLogo) + '<span class="font-bold text-white truncate">' + esc(teamName) + '</span></div><span class="admin-badge is-live" data-side-highest="' + side + '">最高等级：—</span></div>' +
-      '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">简单兑换区</h4><label class="flex items-center gap-2 text-xs ' + label + ' cursor-pointer"><input type="checkbox" class="accent-[#409eff]" data-side-field="' + side + '.useSimple" ' + (saved.useSimple ? 'checked' : '') + ' />使用简单模式</label></div><div class="grid grid-cols-3 gap-2">' + renderSimpleRows(side, entries) + '</div><div class="text-[10.5px] text-[#fbbf24] mt-2 hidden" data-simple-notice="' + side + '">填入简单区数量后会自动勾选，并将降级台阶/插杆倍率。</div><div class="text-right text-xs mt-2 text-[#9bb2cd]">小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.simple">0</span></div></div>' +
+      '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">简单兑换区</h4><span class="admin-mono text-[#60a5fa] text-xs" data-effective-multiplier="' + side + '.simple">×' + esc(config.zones.simple.multiplier) + '</span></div><div class="grid grid-cols-3 gap-2">' + renderSimpleRows(side, entries) + '</div><div class="text-right text-xs mt-2 text-[#9bb2cd]">小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.simple">0</span></div></div>' +
       '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">视觉自动兑换区</h4><span class="text-[10.5px] text-[#9bb2cd]" data-unlock-state="' + side + '">台阶/插杆默认解锁（常规倍率）</span></div><div class="admin-table-wrap"><table class="admin-table text-xs"><thead><tr><th>等级</th><th>等级倍率</th><th>高尔夫球</th><th>沙包</th><th>能量单元</th><th>小计</th></tr></thead><tbody>' + renderVisionRows(side, entries, levels) + '</tbody></table></div><div class="text-right text-xs mt-2 text-[#9bb2cd]">总小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.vision">0</span></div></div>';
     ['step', 'peg'].forEach(zone => {
       html += '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">' + esc(ZONE_LABELS[zone]) + '</h4><span class="admin-mono text-[#60a5fa] text-xs" data-effective-multiplier="' + side + '.' + zone + '">×0</span></div><div class="grid grid-cols-3 gap-2">' + renderZoneRows(side, zone, entries, config) + '</div><div class="text-right text-xs mt-2 text-[#9bb2cd]">小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.' + zone + '">0</span></div></div>';
@@ -163,12 +163,11 @@
         }
       }
     });
-    const useSimple = Boolean(input && input.useSimple) || simpleQuantity;
+    const useSimple = simpleQuantity;
     const visionUnlocked = visionCount > 0;
     const effectiveMultiplier = zone => {
       const zoneConfig = config.zones[zone];
-      if (zone === 'simple') return useSimple ? zoneConfig.multiplier : 0;
-      if (zone === 'vision') return zoneConfig.multiplier;
+      if (zone === 'simple' || zone === 'vision') return zoneConfig.multiplier;
       return useSimple ? zoneConfig.simpleModeMultiplier : zoneConfig.multiplier;
     };
     const zoneScores = { simple: 0, vision: 0, step: 0, peg: 0 };
@@ -227,7 +226,7 @@
       if (raw === '' || raw === null || raw === undefined) return null;
       return numberValue(raw, null);
     };
-    return { useSimple: Boolean(readField('useSimple')), yellowCards: quantityValue(readField('yellowCards')), redCard: Boolean(readField('redCard')), weightKg: optionalDim('weightKg'), lengthMm: optionalDim('lengthMm'), widthMm: optionalDim('widthMm'), heightMm: optionalDim('heightMm'), manualAdjust: numberValue(readField('manualAdjust'), 0), entries: entries };
+    return { useSimple: entries.some(entry => entry.zone === 'simple' && entry.quantity > 0), yellowCards: quantityValue(readField('yellowCards')), redCard: Boolean(readField('redCard')), weightKg: optionalDim('weightKg'), lengthMm: optionalDim('lengthMm'), widthMm: optionalDim('widthMm'), heightMm: optionalDim('heightMm'), manualAdjust: numberValue(readField('manualAdjust'), 0), entries: entries };
   }
 
   function readLocalGame(modalBody, state) {
@@ -291,9 +290,7 @@
     const config = mergeConfig(state.scoringConfig);
     const hasSaved = state.games.some(row => Number(row.gameNo) === Number(state.currentNo));
     let html = '<form id="score-game-form" class="space-y-4">' +
-      '<div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><label class="admin-label">赛制</label><select id="sg-bo" class="admin-select">';
-    for (let number = 1; number <= 5; number += 1) html += '<option value="BO' + number + '" ' + (state.latestMatch.boFormat === 'BO' + number ? 'selected' : '') + '>BO' + number + '</option>';
-    html += '</select></div><div class="flex-1 min-w-[220px]"><div class="admin-label">小局标签页</div><div class="flex flex-wrap gap-1.5">' + renderTabs(state) + '</div></div>';
+      '<div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><div class="admin-label">赛制（赛程拓扑可改）</div><div class="h-9 px-3 rounded-lg bg-black/25 border border-white/10 flex items-center admin-mono text-sm font-bold text-[#60a5fa]">' + esc(state.latestMatch.boFormat || 'BO1') + '</div></div><div class="flex-1 min-w-[220px]"><div class="admin-label">小局标签页</div><div class="flex flex-wrap gap-1.5">' + renderTabs(state) + '</div></div>';
     if (hasSaved) html += '<button type="button" id="sg-delete" class="admin-btn admin-btn--danger admin-btn--sm self-end">删除第 ' + esc(state.currentNo) + ' 局</button>';
     html += '</div><div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><label class="admin-label">当前小局状态</label><select id="sg-status" class="admin-select">' + statusOptions(game.status || 'upcoming') + '</select></div><div><label class="admin-label">当前结果状态</label><select id="sg-result-status" class="admin-select">' + resultOptions(game.resultStatus || 'draft') + '</select></div><div class="ml-auto text-sm font-bold text-white" data-projected-top>预计本局胜方：— · 预计整场小局胜负比：0 : 0</div></div>' +
       '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">' + renderSideCard('red', game, state.levels, config, state.latestMatch) + renderSideCard('blue', game, state.levels, config, state.latestMatch) + '</div>' +
@@ -321,13 +318,6 @@
       if (forfeit) forfeit.classList.toggle('hidden', !calc.forfeited);
       const highest = modalBody.querySelector('[data-side-highest="' + side + '"]');
       if (highest) highest.textContent = '最高等级：' + (calc.visionMaxCode || '—');
-      const notice = modalBody.querySelector('[data-simple-notice="' + side + '"]');
-      const hasSimpleQuantity = calc.entries.some(entry => entry.zone === 'simple' && entry.quantity > 0);
-      if (hasSimpleQuantity) {
-        const simpleToggle = modalBody.querySelector('[data-side-field="' + side + '.useSimple"]');
-        if (simpleToggle) simpleToggle.checked = true;
-      }
-      if (notice) notice.classList.toggle('hidden', !(calc.useSimple && hasSimpleQuantity));
       const inspectionBadge = modalBody.querySelector('[data-inspection-badge="' + side + '"]');
       if (inspectionBadge) {
         if (calc.maxDimMm !== null) {
@@ -349,7 +339,7 @@
         const subtotal = calc.entries.filter(entry => entry.zone === 'vision' && entry.levelCode === code).reduce((sum, entry) => sum + entry.score, 0);
         element.textContent = String(Number(subtotal.toFixed(2)));
       });
-      ['step', 'peg'].forEach(zone => {
+      ['simple', 'step', 'peg'].forEach(zone => {
         const multiplier = modalBody.querySelector('[data-effective-multiplier="' + side + '.' + zone + '"]');
         if (multiplier) multiplier.textContent = '×' + calc.effectiveMultiplier(zone);
       });
@@ -395,7 +385,7 @@
       refreshModal(body, state);
     });
     body.querySelectorAll('input, select').forEach(element => {
-      if (element.id === 'sg-bo' || element.id === 'sg-status' || element.id === 'sg-result-status') return;
+      if (element.id === 'sg-status' || element.id === 'sg-result-status') return;
       element.addEventListener('input', () => refreshModal(body, state));
       element.addEventListener('change', () => refreshModal(body, state));
     });
@@ -403,29 +393,6 @@
       state.currentNo = Number(button.dataset.gameTab);
       await loadMatchGames(state.latestMatch, state.ctx, state.onSaved, state.currentNo);
     }));
-    const boSelect = body.querySelector('#sg-bo');
-    if (boSelect) boSelect.addEventListener('change', async () => {
-      const nextBo = boSelect.value;
-      const oldBo = state.latestMatch.boFormat;
-      const nextMax = Number(nextBo.slice(2));
-      const overflow = state.games.some(game => Number(game.gameNo) > nextMax);
-      if (overflow && !window.confirm('当前已有超出 ' + nextBo + ' 的小局数据，继续切换后这些数据将保留但不可在当前赛制中录入。是否继续？')) {
-        boSelect.value = oldBo;
-        return;
-      }
-      try {
-        boSelect.disabled = true;
-        await api.updateMatch(state.latestMatch.dbId, { boFormat: nextBo });
-        window.AdminApp.toast('赛制已切换为 ' + nextBo, 'success');
-        if (typeof onSaved === 'function') onSaved();
-        await loadMatchGames(state.latestMatch, state.ctx, state.onSaved, Math.min(state.currentNo, nextMax));
-      } catch (error) {
-        boSelect.value = oldBo;
-        window.AdminApp.toast('切换赛制失败：' + error.message, 'error');
-      } finally {
-        boSelect.disabled = false;
-      }
-    });
     const deleteButton = body.querySelector('#sg-delete');
     if (deleteButton) deleteButton.addEventListener('click', async () => {
       const reason = (body.querySelector('#sg-reason') && body.querySelector('#sg-reason').value.trim()) || ('删除第 ' + state.currentNo + ' 局');

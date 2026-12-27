@@ -189,7 +189,7 @@ try {
   assert(stepEntry.appliedMultiplier === 1.5 && pegEntry.appliedMultiplier === 2, 'visual unlock multipliers mismatch');
 
   const simpleMode = await request(`/api/admin/matches/${tr02.dbId}/games/1`, {
-    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', resultStatus: 'official', reason: 'simple downgrade rule', red: gameSide({ useSimple: true, entries: [{ zone: 'simple', oreType: 'energy', quantity: 1 }, { zone: 'step', oreType: 'energy', quantity: 1 }, { zone: 'peg', oreType: 'energy', quantity: 1 }] }), blue: gameSide() })
+    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', resultStatus: 'official', reason: 'simple downgrade rule', red: gameSide({ entries: [{ zone: 'simple', oreType: 'energy', quantity: 1 }, { zone: 'step', oreType: 'energy', quantity: 1 }, { zone: 'peg', oreType: 'energy', quantity: 1 }] }), blue: gameSide() })
   });
   assert(simpleMode.game.redFinalScore === 250, 'simple mode downgrade score mismatch');
   assert(simpleMode.game.red.entries.find((entry) => entry.zone === 'step').appliedMultiplier === 1 && simpleMode.game.red.entries.find((entry) => entry.zone === 'peg').appliedMultiplier === 1, 'simple mode multiplier mismatch');

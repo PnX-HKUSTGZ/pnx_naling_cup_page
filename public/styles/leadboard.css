@@ -1,42 +1,69 @@
 /* ============================================================================
  * 文件：styles/leadboard.css
- * 用途：公开赛场大屏（/leadboard）专用样式，针对 16:9 LED/投影/TV 远距离高对比展示，
- *       无滚动单屏三段式布局 + 悬停呼出导播控制条 + 分数变动脉冲动效。
+ * 用途：公开赛场大屏（/leadboard）专用样式。
+ *       保留主站 PNX 赛场大图背景（透明 body 透出 .arena-bg-layer），采用机甲斜切
+ *       毛玻璃电竞广播 HUD 模板：红蓝能量边光、局胜 LED 指示条、对战进度条与脉冲动效。
  * ============================================================================ */
 
 :root {
-  --lb-red: #f87171;
-  --lb-red-strong: #ef4444;
-  --lb-red-glow: rgba(239, 68, 68, 0.48);
-  --lb-blue: #60a5fa;
-  --lb-blue-strong: #3b82f6;
-  --lb-blue-glow: rgba(59, 130, 246, 0.48);
+  --lb-red: #ff4d6a;
+  --lb-red-strong: #ef233c;
+  --lb-red-glow: rgba(255, 42, 75, 0.55);
+  --lb-blue: #38bdf8;
+  --lb-blue-strong: #2563eb;
+  --lb-blue-glow: rgba(56, 189, 248, 0.55);
   --lb-gold: #fbbf24;
   --lb-live: #4ade80;
-  --lb-glass: rgba(8, 20, 38, 0.78);
-  --lb-border: rgba(148, 184, 224, 0.22);
+  --lb-glass: rgba(7, 19, 36, 0.66);
+  --lb-glass-deep: rgba(6, 16, 31, 0.78);
+  --lb-border: rgba(148, 196, 240, 0.24);
+  --lb-display: "Orbitron", "Rajdhani", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-html, body.lb-body {
+/* 关键：body 必须保持透明，让 base.css 的 .arena-bg-layer (z-index: -3) 赛场大图完整透出！ */
+html {
+  height: 100%;
+  background-color: #061321;
+}
+
+body.lb-body {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #040b16;
+  background: transparent;
   color: #f8fafc;
-  font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: "Rajdhani", "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   user-select: none;
+}
+
+/* 赛场大图透出清晰（与主站共用同一底图），两侧轻度叠加红蓝舞台光晕 */
+body.lb-body .arena-bg-layer img {
+  opacity: 0.58;
+  filter: saturate(1.06) contrast(1.03);
 }
 
 .lb-vignette {
   background:
-    radial-gradient(ellipse at 20% 25%, rgba(220, 38, 38, 0.14), transparent 46%),
-    radial-gradient(ellipse at 80% 25%, rgba(37, 99, 235, 0.16), transparent 46%),
-    radial-gradient(ellipse at center, rgba(4, 12, 26, 0.42) 0%, rgba(3, 9, 20, 0.9) 100%) !important;
+    radial-gradient(ellipse 46% 56% at 6% 42%, rgba(239, 35, 60, 0.18), transparent 68%),
+    radial-gradient(ellipse 46% 56% at 94% 42%, rgba(37, 99, 235, 0.2), transparent 68%),
+    linear-gradient(180deg, rgba(6, 19, 33, 0.36) 0%, rgba(6, 19, 33, 0.12) 48%, rgba(6, 19, 33, 0.46) 100%) !important;
 }
 
-/* 顶部隐藏控制条 */
+/* 细微战术网格纹理，增强大屏科幻质感而不抢背景图 */
+.lb-grid-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(148, 196, 240, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 196, 240, 0.028) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* ======================== 顶部隐藏导播控制条 ======================== */
 .lb-control-bar {
   position: fixed;
   top: 0;
@@ -49,9 +76,9 @@ html, body.lb-body {
   transition: transform 0.24s ease, opacity 0.24s ease;
   padding: 10px 24px;
   background: rgba(6, 16, 32, 0.94);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(96, 165, 250, 0.35);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
 }
 
 .lb-control-bar.is-visible {
@@ -80,11 +107,11 @@ html, body.lb-body {
   font-size: 12px;
   font-weight: 700;
   color: #93c5fd;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
 }
 
 .lb-select {
-  min-width: 280px;
+  min-width: 300px;
   height: 34px;
   padding: 0 10px;
   border-radius: 8px;
@@ -103,7 +130,7 @@ html, body.lb-body {
   padding: 0 13px;
   border-radius: 8px;
   border: 1px solid rgba(148, 176, 208, 0.32);
-  background: rgba(20, 44, 76, 0.8);
+  background: rgba(20, 44, 76, 0.82);
   color: #e2e8f0;
   font-size: 12.5px;
   font-weight: 600;
@@ -113,8 +140,8 @@ html, body.lb-body {
 }
 
 .lb-ctrl-btn:hover {
-  border-color: #60a5fa;
-  background: rgba(37, 99, 235, 0.36);
+  border-color: #38bdf8;
+  background: rgba(37, 99, 235, 0.4);
   color: #fff;
 }
 
@@ -124,7 +151,7 @@ html, body.lb-body {
   font-weight: 600;
 }
 
-/* 三段式全屏舞台 */
+/* ======================== 四段式 100vh 主舞台 ======================== */
 .lb-stage {
   position: relative;
   z-index: 10;
@@ -132,25 +159,27 @@ html, body.lb-body {
   height: 100vh;
   max-width: 1920px;
   margin: 0 auto;
-  padding: clamp(14px, 2vh, 28px) clamp(18px, 2.5vw, 44px) clamp(26px, 3.2vh, 42px);
+  padding: clamp(14px, 1.8vh, 24px) clamp(18px, 2.4vw, 44px) clamp(12px, 1.5vh, 20px);
   display: grid;
-  grid-template-rows: auto minmax(220px, 1fr) minmax(240px, 1.15fr);
-  gap: clamp(12px, 1.8vh, 24px);
+  grid-template-rows: auto minmax(220px, 1.02fr) minmax(240px, 1.18fr) auto;
+  gap: clamp(12px, 1.7vh, 22px);
   box-sizing: border-box;
 }
 
-/* 1. 顶栏 */
+/* ======================== 1. 顶部广播栏 ======================== */
 .lb-header {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 16px;
-  padding: clamp(10px, 1.2vh, 14px) clamp(16px, 1.8vw, 26px);
-  border-radius: 14px;
-  background: linear-gradient(90deg, rgba(10, 26, 48, 0.84), rgba(14, 34, 62, 0.88), rgba(10, 26, 48, 0.84));
+  padding: clamp(9px, 1.1vh, 13px) clamp(16px, 1.8vw, 26px);
+  background: linear-gradient(90deg, rgba(16, 18, 34, 0.72) 0%, rgba(10, 26, 48, 0.82) 50%, rgba(12, 22, 42, 0.72) 100%);
   border: 1px solid var(--lb-border);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36);
+  border-top: 2px solid rgba(56, 189, 248, 0.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%, 0 14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
 }
 
 .lb-brand {
@@ -161,25 +190,27 @@ html, body.lb-body {
 }
 
 .lb-brand-icon {
-  width: clamp(34px, 3.8vh, 46px);
-  height: clamp(34px, 3.8vh, 46px);
+  width: clamp(34px, 3.8vh, 44px);
+  height: clamp(34px, 3.8vh, 44px);
   border-radius: 10px;
   object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
   flex-shrink: 0;
 }
 
 .lb-event-sub {
+  font-family: var(--lb-display);
   font-size: clamp(10px, 1.1vh, 12px);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #93c5fd;
+  color: #7dd3fc;
 }
 
 .lb-event-title {
-  font-size: clamp(14px, 1.9vh, 21px);
+  font-size: clamp(14px, 1.85vh, 20px);
   font-weight: 800;
   color: #ffffff;
   white-space: nowrap;
@@ -187,42 +218,64 @@ html, body.lb-body {
   text-overflow: ellipsis;
 }
 
-.lb-match-meta {
-  display: flex;
+.lb-broadcast-center {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
+  padding: 5px 22px;
+  background: rgba(4, 12, 26, 0.62);
+  border: 1px solid rgba(148, 196, 240, 0.26);
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
   white-space: nowrap;
 }
 
+.lb-slash-accent {
+  width: 6px;
+  height: 18px;
+  transform: skewX(-20deg);
+  border-radius: 1px;
+}
+.lb-slash-accent.is-red {
+  background: linear-gradient(180deg, #ff4d6a, #b91c1c);
+  box-shadow: 0 0 10px rgba(255, 77, 106, 0.7);
+}
+.lb-slash-accent.is-blue {
+  background: linear-gradient(180deg, #38bdf8, #1d4ed8);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+}
+
 .lb-match-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: clamp(18px, 2.5vh, 28px);
+  font-family: var(--lb-display);
+  font-size: clamp(17px, 2.3vh, 26px);
   font-weight: 900;
   color: var(--lb-gold);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
 }
 
 .lb-meta-sep {
+  font-family: var(--lb-display);
   color: rgba(148, 184, 224, 0.45);
-  font-size: 20px;
+  font-size: 15px;
 }
 
 .lb-stage-name {
-  font-size: clamp(14px, 2vh, 22px);
+  font-size: clamp(14px, 1.9vh, 20px);
   font-weight: 700;
   color: #e2e8f0;
 }
 
 .lb-bo-pill {
-  padding: 3px 11px;
-  border-radius: 9999px;
-  background: rgba(59, 130, 246, 0.22);
-  border: 1px solid rgba(96, 165, 250, 0.55);
-  color: #bfdbfe;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: clamp(12px, 1.5vh, 16px);
+  padding: 2px 10px;
+  background: rgba(56, 189, 248, 0.18);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+  font-family: var(--lb-display);
+  font-size: clamp(11px, 1.4vh, 14px);
   font-weight: 800;
+  letter-spacing: 0.06em;
+  clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 }
 
 .lb-status-wrap {
@@ -236,18 +289,18 @@ html, body.lb-body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px;
-  border-radius: 9999px;
-  font-size: clamp(12px, 1.6vh, 16px);
+  padding: 5px 16px;
+  border-radius: 4px;
+  font-size: clamp(12px, 1.55vh, 15px);
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
 }
 
 .lb-status-pill.is-live {
-  background: rgba(22, 163, 74, 0.24);
-  border: 1px solid rgba(74, 222, 128, 0.72);
+  background: rgba(22, 163, 74, 0.22);
+  border: 1px solid rgba(74, 222, 128, 0.8);
   color: #86efac;
-  box-shadow: 0 0 22px rgba(74, 222, 128, 0.28);
+  box-shadow: 0 0 24px rgba(74, 222, 128, 0.3);
 }
 
 .lb-status-pill.is-live::before {
@@ -256,13 +309,13 @@ html, body.lb-body {
   height: 9px;
   border-radius: 9999px;
   background: #4ade80;
-  box-shadow: 0 0 10px #4ade80;
-  animation: lb-breathe 1.4s ease-in-out infinite;
+  box-shadow: 0 0 12px #4ade80;
+  animation: lb-breathe 1.3s ease-in-out infinite;
 }
 
 .lb-status-pill.is-finished {
   background: rgba(37, 99, 235, 0.22);
-  border: 1px solid rgba(96, 165, 250, 0.58);
+  border: 1px solid rgba(96, 165, 250, 0.6);
   color: #bfdbfe;
 }
 
@@ -273,7 +326,7 @@ html, body.lb-body {
 }
 
 .lb-status-pill.is-upcoming {
-  background: rgba(100, 116, 139, 0.24);
+  background: rgba(100, 116, 139, 0.22);
   border: 1px solid rgba(148, 163, 184, 0.45);
   color: #cbd5e1;
 }
@@ -286,19 +339,19 @@ html, body.lb-body {
 }
 .lb-sync-dot.is-ok {
   background: #38bdf8;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
 }
 .lb-sync-dot.is-warn {
   background: #f59e0b;
   box-shadow: 0 0 10px rgba(245, 158, 11, 0.85);
 }
 
-/* 2. 主比分板 */
+/* ======================== 2. 主比分板（红蓝战旗 + 中央核心） ======================== */
 .lb-hero {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: stretch;
-  gap: clamp(14px, 2vw, 32px);
+  gap: clamp(14px, 1.8vw, 28px);
   min-height: 0;
 }
 
@@ -307,62 +360,92 @@ html, body.lb-body {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  padding: clamp(16px, 2.4vh, 30px) clamp(20px, 2.6vw, 40px);
-  border-radius: 18px;
+  padding: clamp(18px, 2.5vh, 32px) clamp(22px, 2.8vw, 42px);
   backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   overflow: hidden;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
-}
-
-.lb-team-panel::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
+  transition: opacity 0.3s ease, filter 0.3s ease;
 }
 
 .lb-team-panel.is-red {
-  background: linear-gradient(135deg, rgba(127, 29, 29, 0.42) 0%, rgba(12, 24, 44, 0.84) 72%);
-  border: 1px solid rgba(248, 113, 113, 0.42);
-}
-.lb-team-panel.is-red::before {
-  background: linear-gradient(90deg, #ef4444, rgba(239, 68, 68, 0.15));
+  background: linear-gradient(115deg, rgba(168, 22, 44, 0.44) 0%, rgba(14, 24, 44, 0.72) 64%, rgba(8, 20, 38, 0.76) 100%);
+  border: 1px solid rgba(255, 77, 106, 0.48);
+  border-left: 5px solid #ff2a4b;
+  clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+  box-shadow: inset 0 1px 0 rgba(255, 140, 158, 0.22), 0 18px 44px rgba(0, 0, 0, 0.38), -8px 0 34px rgba(255, 42, 75, 0.16);
 }
 
 .lb-team-panel.is-blue {
-  background: linear-gradient(225deg, rgba(30, 64, 175, 0.44) 0%, rgba(12, 24, 44, 0.84) 72%);
-  border: 1px solid rgba(96, 165, 250, 0.44);
+  background: linear-gradient(245deg, rgba(22, 82, 196, 0.46) 0%, rgba(12, 24, 46, 0.72) 64%, rgba(8, 20, 38, 0.76) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  border-right: 5px solid #00b4ff;
+  clip-path: polygon(22px 0, 100% 0, 100% calc(100% - 22px), calc(100% - 22px) 100%, 0 100%, 0 22px);
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.24), 0 18px 44px rgba(0, 0, 0, 0.38), 8px 0 34px rgba(0, 180, 255, 0.16);
   text-align: right;
-}
-.lb-team-panel.is-blue::before {
-  background: linear-gradient(270deg, #3b82f6, rgba(59, 130, 246, 0.15));
 }
 
 .lb-team-panel.is-loser {
-  opacity: 0.62;
-  filter: saturate(0.65);
+  opacity: 0.58;
+  filter: saturate(0.55);
+}
+
+/* 队伍代码幽灵大水印 */
+.lb-team-ghost {
+  position: absolute;
+  bottom: -14%;
+  font-family: var(--lb-display);
+  font-size: clamp(86px, 14vh, 170px);
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+  letter-spacing: 0.04em;
+  opacity: 0.075;
+}
+.lb-team-panel.is-red .lb-team-ghost {
+  right: 18px;
+  color: #ff4d6a;
+}
+.lb-team-panel.is-blue .lb-team-ghost {
+  left: 18px;
+  color: #38bdf8;
 }
 
 .lb-team-main {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: clamp(14px, 2vw, 28px);
+  gap: clamp(16px, 2vw, 28px);
 }
 
 .lb-team-panel.is-blue .lb-team-main {
   flex-direction: row-reverse;
 }
 
-.lb-team-logo {
-  width: clamp(68px, 10.5vh, 116px) !important;
-  height: clamp(68px, 10.5vh, 116px) !important;
-  min-width: clamp(68px, 10.5vh, 116px) !important;
-  border-radius: 18px !important;
-  font-size: clamp(22px, 3vh, 34px) !important;
-  border: 2px solid rgba(255, 255, 255, 0.28) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+/* 复用全站统一的 .team-card-logo / .team-logo.has-logo-image 队徽策略，仅按大屏比例放大尺寸 */
+.team-card-logo.lb-team-logo {
+  width: clamp(68px, 10.5vh, 114px);
+  min-width: clamp(68px, 10.5vh, 114px);
+  height: clamp(68px, 10.5vh, 114px);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: clamp(22px, 3.1vh, 34px);
+  border-width: 3px;
+  box-shadow: inset 0 0 0 3px rgba(30, 41, 59, 0.16), 0 8px 24px rgba(0, 0, 0, 0.36);
+  flex-shrink: 0;
+}
+
+/* 有上传队徽图片时与全站一致切换为圆角正方形（object-fit: cover），加载失败由 team-card.js 自动回退为圆形缩写徽章 */
+.team-logo.lb-team-logo.has-logo-image {
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.44);
+}
+
+/* 待定队伍（TBD）占位徽章，与树状赛程表 .scut-slot-logo.is-tbd 保持一致 */
+.team-card-logo.lb-team-logo.is-tbd {
+  background: rgba(51, 65, 85, 0.65);
+  border-color: rgba(148, 163, 184, 0.42);
+  color: #94a3b8;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
 }
 
 .lb-team-info {
@@ -370,45 +453,86 @@ html, body.lb-body {
   flex: 1;
 }
 
-.lb-side-tag {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 6px;
-  font-size: clamp(11px, 1.4vh, 14px);
-  font-weight: 800;
-  letter-spacing: 0.08em;
+.lb-side-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 6px;
 }
 
+.lb-team-panel.is-blue .lb-side-row {
+  flex-direction: row-reverse;
+}
+
+.lb-side-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  font-family: var(--lb-display);
+  font-size: clamp(10px, 1.3vh, 13px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
 .lb-side-tag.is-red {
-  background: rgba(239, 68, 68, 0.25);
-  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: rgba(255, 42, 75, 0.28);
+  border: 1px solid rgba(255, 77, 106, 0.65);
   color: #fecaca;
 }
 
 .lb-side-tag.is-blue {
-  background: rgba(59, 130, 246, 0.25);
-  border: 1px solid rgba(96, 165, 250, 0.55);
-  color: #bfdbfe;
+  background: rgba(0, 180, 255, 0.26);
+  border: 1px solid rgba(56, 189, 248, 0.65);
+  color: #bae6fd;
+}
+
+/* 局胜 LED 能量格（类似 VCT / Worlds / RoboMaster 大屏赛点指示灯） */
+.lb-win-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lb-pip {
+  width: clamp(18px, 2.2vw, 30px);
+  height: clamp(7px, 0.9vh, 10px);
+  transform: skewX(-22deg);
+  background: rgba(148, 163, 184, 0.2);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  transition: all 0.28s ease;
+}
+
+.lb-pip.is-lit-red {
+  background: linear-gradient(90deg, #ff2a4b, #ff6b81);
+  border-color: #fecaca;
+  box-shadow: 0 0 14px rgba(255, 42, 75, 0.85);
+}
+
+.lb-pip.is-lit-blue {
+  background: linear-gradient(90deg, #00b4ff, #60a5fa);
+  border-color: #bae6fd;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
 }
 
 .lb-team-name {
-  font-size: clamp(24px, 4.2vh, 50px);
+  font-size: clamp(26px, 4.4vh, 54px);
   font-weight: 900;
   line-height: 1.12;
   color: #ffffff;
-  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.62);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .lb-team-badges {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: clamp(10px, 1.4vh, 16px);
+  margin-top: clamp(10px, 1.5vh, 18px);
 }
 
 .lb-team-panel.is-blue .lb-team-badges {
@@ -419,80 +543,95 @@ html, body.lb-body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: 9999px;
+  padding: 3px 11px;
+  border-radius: 4px;
   font-size: clamp(11px, 1.4vh, 14px);
   font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .lb-mini-badge.is-vision {
-  background: rgba(56, 189, 248, 0.18);
-  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.55);
   color: #bae6fd;
 }
 
 .lb-mini-badge.is-yellow {
   background: rgba(245, 158, 11, 0.24);
-  border: 1px solid rgba(251, 191, 36, 0.65);
-  color: #fde68a;
-}
-
-.lb-mini-badge.is-forfeit {
-  background: rgba(220, 38, 38, 0.34);
-  border: 1px solid rgba(248, 113, 113, 0.8);
-  color: #fecaca;
-}
-
-.lb-mini-badge.is-win-crown {
-  background: rgba(245, 158, 11, 0.25);
   border: 1px solid rgba(251, 191, 36, 0.7);
   color: #fde68a;
 }
 
-/* 中央大比分板 */
+.lb-mini-badge.is-forfeit {
+  background: rgba(220, 38, 38, 0.36);
+  border: 1px solid rgba(248, 113, 113, 0.85);
+  color: #fecaca;
+}
+
+.lb-mini-badge.is-win-crown {
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.34), rgba(217, 119, 6, 0.22));
+  border: 1px solid rgba(251, 191, 36, 0.82);
+  color: #fef08a;
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.3);
+}
+
+/* 中央大比分核心座舱 */
 .lb-center-score {
-  min-width: clamp(220px, 22vw, 370px);
-  padding: clamp(14px, 2vh, 26px) clamp(20px, 2.4vw, 38px);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(12, 28, 52, 0.9), rgba(6, 16, 32, 0.92));
-  border: 1px solid rgba(148, 184, 224, 0.28);
-  backdrop-filter: blur(14px);
+  position: relative;
+  min-width: clamp(230px, 22vw, 390px);
+  padding: clamp(16px, 2.2vh, 28px) clamp(22px, 2.4vw, 40px);
+  background: linear-gradient(180deg, rgba(11, 26, 48, 0.86) 0%, rgba(5, 14, 28, 0.88) 100%);
+  border: 1px solid rgba(148, 196, 240, 0.34);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 18px, 100% calc(100% - 18px), calc(100% - 18px) 100%, 18px 100%, 0 calc(100% - 18px), 0 18px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.lb-center-score::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 3px;
+  background: linear-gradient(90deg, #ff2a4b, #fbbf24 50%, #00b4ff);
 }
 
 .lb-score-kicker {
-  font-size: clamp(11px, 1.4vh, 14px);
+  font-family: var(--lb-display);
+  font-size: clamp(10px, 1.25vh, 13px);
   font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #9bb2cd;
-  margin-bottom: 4px;
+  letter-spacing: 0.2em;
+  color: #93c5fd;
+  text-transform: uppercase;
+  margin-bottom: 6px;
 }
 
 .lb-big-digits {
   display: flex;
   align-items: baseline;
   justify-content: center;
-  gap: clamp(10px, 1.4vw, 22px);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  gap: clamp(12px, 1.5vw, 24px);
+  font-family: var(--lb-display);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(64px, 11.5vh, 144px);
+  font-size: clamp(64px, 11.5vh, 146px);
   font-weight: 900;
-  line-height: 1;
+  line-height: 0.96;
 }
 
 .lb-digit-red {
-  color: var(--lb-red);
-  text-shadow: 0 0 32px var(--lb-red-glow);
+  color: #ff5773;
+  text-shadow: 0 0 36px var(--lb-red-glow), 0 4px 16px rgba(0, 0, 0, 0.65);
 }
 
 .lb-digit-blue {
-  color: var(--lb-blue);
-  text-shadow: 0 0 32px var(--lb-blue-glow);
+  color: #38bdf8;
+  text-shadow: 0 0 36px var(--lb-blue-glow), 0 4px 16px rgba(0, 0, 0, 0.65);
 }
 
 .lb-digit-muted {
@@ -501,48 +640,76 @@ html, body.lb-body {
 }
 
 .lb-digit-colon {
-  color: rgba(148, 163, 184, 0.55);
-  font-size: 0.72em;
-  transform: translateY(-0.08em);
+  color: rgba(203, 213, 225, 0.48);
+  font-size: 0.66em;
+  transform: translateY(-0.1em);
 }
 
 .lb-score-sub {
-  margin-top: clamp(8px, 1.2vh, 14px);
-  font-size: clamp(12px, 1.5vh, 16px);
+  margin-top: clamp(10px, 1.3vh, 16px);
+  padding: 3px 14px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(148, 196, 240, 0.2);
+  font-size: clamp(11.5px, 1.45vh, 15px);
   font-weight: 700;
-  color: #cbd5e1;
+  color: #dbeafe;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-/* 3. 每局小分区 */
+/* ======================== 3. 每局小分卡片区 ======================== */
 .lb-games {
   display: grid;
-  gap: clamp(12px, 1.6vw, 22px);
+  gap: clamp(12px, 1.5vw, 22px);
   min-height: 0;
 }
 
 .lb-game-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  padding: clamp(14px, 1.9vh, 22px) clamp(14px, 1.5vw, 22px);
-  border-radius: 16px;
+  padding: clamp(12px, 1.7vh, 20px) clamp(14px, 1.4vw, 22px);
   background: var(--lb-glass);
   border: 1px solid var(--lb-border);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.34);
   min-height: 0;
   overflow: hidden;
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
+.lb-game-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, rgba(148, 196, 240, 0.4), transparent);
+}
+
 .lb-game-card.is-live {
-  border-color: rgba(74, 222, 128, 0.72);
-  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.28), 0 16px 40px rgba(16, 185, 129, 0.18);
-  background: linear-gradient(180deg, rgba(10, 34, 48, 0.88), rgba(7, 20, 36, 0.9));
+  border-color: rgba(74, 222, 128, 0.78);
+  background: linear-gradient(180deg, rgba(10, 36, 52, 0.78), rgba(6, 18, 34, 0.8));
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.3), 0 18px 42px rgba(16, 185, 129, 0.2);
+}
+
+.lb-game-card.is-live::before {
+  background: linear-gradient(90deg, #4ade80, #38bdf8, #4ade80);
+}
+
+.lb-game-card.is-finished.is-win-red::before {
+  background: linear-gradient(90deg, #ff2a4b, rgba(255, 42, 75, 0.2));
+}
+
+.lb-game-card.is-finished.is-win-blue::before {
+  background: linear-gradient(270deg, #00b4ff, rgba(0, 180, 255, 0.2));
 }
 
 .lb-game-card.is-upcoming {
-  opacity: 0.62;
+  opacity: 0.56;
 }
 
 .lb-game-head {
@@ -550,36 +717,39 @@ html, body.lb-body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: clamp(8px, 1.1vh, 12px);
-  border-bottom: 1px solid rgba(148, 184, 224, 0.14);
+  padding-bottom: clamp(7px, 1vh, 11px);
+  border-bottom: 1px solid rgba(148, 196, 240, 0.16);
 }
 
 .lb-game-title {
-  font-size: clamp(14px, 1.9vh, 20px);
+  font-family: var(--lb-display);
+  font-size: clamp(13px, 1.8vh, 19px);
   font-weight: 800;
+  letter-spacing: 0.06em;
   color: #f8fafc;
 }
 
 .lb-game-status {
   padding: 2px 10px;
-  border-radius: 9999px;
-  font-size: clamp(11px, 1.3vh, 13px);
-  font-weight: 700;
+  border-radius: 3px;
+  font-size: clamp(10.5px, 1.25vh, 13px);
+  font-weight: 800;
+  letter-spacing: 0.05em;
 }
 
 .lb-game-status.is-live {
-  background: rgba(22, 163, 74, 0.26);
-  border: 1px solid rgba(74, 222, 128, 0.65);
+  background: rgba(22, 163, 74, 0.28);
+  border: 1px solid rgba(74, 222, 128, 0.72);
   color: #86efac;
 }
 .lb-game-status.is-finished {
-  background: rgba(37, 99, 235, 0.22);
-  border: 1px solid rgba(96, 165, 250, 0.5);
+  background: rgba(37, 99, 235, 0.24);
+  border: 1px solid rgba(96, 165, 250, 0.52);
   color: #bfdbfe;
 }
 .lb-game-status.is-pending_review {
-  background: rgba(217, 119, 6, 0.22);
-  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(217, 119, 6, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.6);
   color: #fde68a;
 }
 .lb-game-status.is-upcoming {
@@ -593,16 +763,42 @@ html, body.lb-body {
   align-items: baseline;
   justify-content: center;
   gap: clamp(10px, 1.2vw, 18px);
-  margin: clamp(10px, 1.6vh, 18px) 0 clamp(10px, 1.4vh, 16px);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  margin: clamp(9px, 1.4vh, 16px) 0 clamp(6px, 0.9vh, 10px);
+  font-family: var(--lb-display);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(32px, 5.2vh, 64px);
+  font-size: clamp(30px, 4.9vh, 60px);
   font-weight: 900;
   line-height: 1;
 }
 
 .lb-game-card.is-bo1 .lb-game-score-row {
-  font-size: clamp(44px, 7vh, 84px);
+  font-size: clamp(42px, 6.6vh, 80px);
+}
+
+/* 红蓝拉锯占比条 */
+.lb-tug-bar {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  margin-bottom: clamp(8px, 1.2vh, 14px);
+}
+.lb-game-card.is-bo1 .lb-tug-bar {
+  max-width: 1120px;
+  height: 8px;
+  margin: 0 auto clamp(10px, 1.4vh, 16px);
+}
+.lb-tug-red {
+  height: 100%;
+  background: linear-gradient(90deg, #b91c1c, #ff4d6a);
+  transition: width 0.45s ease;
+}
+.lb-tug-blue {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #1d4ed8);
+  transition: width 0.45s ease;
 }
 
 .lb-game-score-empty {
@@ -610,16 +806,18 @@ html, body.lb-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(14px, 1.8vh, 18px);
+  font-family: var(--lb-display);
+  font-size: clamp(13px, 1.65vh, 17px);
+  letter-spacing: 0.1em;
   color: #64748b;
-  font-weight: 600;
+  font-weight: 700;
 }
 
-/* 四区明细对比表 */
+/* 四区明细对比 */
 .lb-zones-grid {
   display: flex;
   flex-direction: column;
-  gap: clamp(5px, 0.8vh, 9px);
+  gap: clamp(5px, 0.75vh, 9px);
   margin-top: auto;
 }
 
@@ -629,16 +827,16 @@ html, body.lb-body {
   align-items: center;
   gap: 8px;
   padding: clamp(4px, 0.65vh, 8px) 10px;
-  border-radius: 8px;
-  background: rgba(4, 12, 24, 0.56);
-  border: 1px solid rgba(148, 184, 224, 0.08);
+  border-radius: 6px;
+  background: rgba(4, 13, 26, 0.52);
+  border: 1px solid rgba(148, 196, 240, 0.1);
   font-size: clamp(12px, 1.5vh, 16px);
 }
 
 .lb-zone-val {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--lb-display);
   font-variant-numeric: tabular-nums;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .lb-zone-val.is-red {
@@ -648,7 +846,7 @@ html, body.lb-body {
 
 .lb-zone-val.is-blue {
   text-align: right;
-  color: #bfdbfe;
+  color: #bae6fd;
 }
 
 .lb-zone-label {
@@ -663,15 +861,15 @@ html, body.lb-body {
   display: inline-block;
   margin: 0 5px;
   padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(251, 191, 36, 0.2);
-  border: 1px solid rgba(251, 191, 36, 0.5);
+  border-radius: 3px;
+  background: rgba(251, 191, 36, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.58);
   color: #fde68a;
-  font-size: 0.78em;
+  font-size: 0.74em;
   font-weight: 800;
 }
 
-/* BO1 宽幅进度条增强 */
+/* BO1 宽幅四区对称条 */
 .lb-game-card.is-bo1 .lb-zones-grid {
   max-width: 1120px;
   width: 100%;
@@ -679,15 +877,15 @@ html, body.lb-body {
 }
 
 .lb-game-card.is-bo1 .lb-zone-row {
-  grid-template-columns: 130px 1fr 140px 1fr 130px;
-  padding: clamp(7px, 1vh, 11px) 14px;
+  grid-template-columns: 140px 1fr 140px 1fr 140px;
+  padding: clamp(7px, 0.95vh, 11px) 14px;
   font-size: clamp(14px, 1.8vh, 20px);
 }
 
 .lb-bar-track {
   height: 10px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.08);
   overflow: hidden;
   display: flex;
 }
@@ -699,15 +897,17 @@ html, body.lb-body {
 .lb-bar-fill {
   height: 100%;
   border-radius: 9999px;
-  transition: width 0.4s ease;
+  transition: width 0.42s ease;
 }
 
 .lb-bar-fill.is-red {
-  background: linear-gradient(270deg, #ef4444, #f87171);
+  background: linear-gradient(270deg, #ff2a4b, #ff758f);
+  box-shadow: 0 0 10px rgba(255, 42, 75, 0.45);
 }
 
 .lb-bar-fill.is-blue {
-  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
 }
 
 .lb-game-flags {
@@ -715,7 +915,7 @@ html, body.lb-body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: clamp(6px, 0.9vh, 10px);
+  margin-top: clamp(6px, 0.85vh, 10px);
   min-height: 20px;
   font-size: clamp(10.5px, 1.25vh, 13px);
 }
@@ -731,22 +931,90 @@ html, body.lb-body {
 }
 
 .lb-flag-chip {
-  padding: 1px 7px;
-  border-radius: 9999px;
+  padding: 1px 8px;
+  border-radius: 3px;
   font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .lb-flag-chip.is-warn {
-  background: rgba(245, 158, 11, 0.22);
-  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(245, 158, 11, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.6);
   color: #fde68a;
 }
 
 .lb-flag-chip.is-danger {
-  background: rgba(220, 38, 38, 0.3);
-  border: 1px solid rgba(248, 113, 113, 0.7);
+  background: rgba(220, 38, 38, 0.34);
+  border: 1px solid rgba(248, 113, 113, 0.78);
   color: #fecaca;
+}
+
+/* ======================== 4. 底部场馆状态栏 ======================== */
+.lb-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 18px;
+  border-radius: 8px;
+  background: rgba(6, 16, 32, 0.62);
+  border: 1px solid rgba(148, 196, 240, 0.16);
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  color: rgba(203, 213, 225, 0.8);
+}
+
+.lb-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.lb-footer-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+}
+
+.lb-footer-sep {
+  opacity: 0.35;
+}
+
+.lb-footer-mono {
+  font-family: var(--lb-display);
+  font-size: 11px;
+  color: #93c5fd;
+  letter-spacing: 0.1em;
+}
+
+.lb-footer-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 196, 240, 0.22);
+  background: rgba(16, 36, 66, 0.55);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.lb-footer-trigger:hover {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(37, 99, 235, 0.3);
+  color: #ffffff;
+}
+
+.lb-corner-key {
+  opacity: 0.78;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 /* 待机空画面 */
@@ -757,10 +1025,10 @@ html, body.lb-body {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  border-radius: 18px;
   background: var(--lb-glass);
   border: 1px solid var(--lb-border);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 18px, 100% calc(100% - 18px), calc(100% - 18px) 100%, 18px 100%, 0 calc(100% - 18px), 0 18px);
   padding: 40px;
   text-align: center;
 }
@@ -776,54 +1044,23 @@ html, body.lb-body {
   color: #9bb2cd;
 }
 
-/* 左下角触发水印 */
-.lb-corner-trigger {
-  position: fixed;
-  left: 16px;
-  bottom: 8px;
-  z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 3px 10px;
-  border-radius: 9999px;
-  border: 1px solid rgba(148, 184, 224, 0.16);
-  background: rgba(6, 16, 32, 0.45);
-  color: rgba(203, 213, 225, 0.65);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.lb-corner-trigger:hover {
-  color: #ffffff;
-  border-color: rgba(96, 165, 250, 0.5);
-  background: rgba(12, 28, 52, 0.88);
-}
-
-.lb-corner-key {
-  opacity: 0.72;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-/* 分数更新脉冲动画 */
+/* 分数变动脉冲动效 */
 .lb-pulse {
-  animation: lb-score-pulse 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: lb-score-pulse 0.78s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes lb-score-pulse {
   0% { transform: scale(1); filter: brightness(1); }
-  30% { transform: scale(1.14); filter: brightness(1.45); }
+  30% { transform: scale(1.15); filter: brightness(1.5); }
   100% { transform: scale(1); filter: brightness(1); }
 }
 
 @keyframes lb-breathe {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 0.42; transform: scale(0.84); }
 }
 
-/* 窄屏适配（允许纵向滚动，避免大屏以外设备裁切） */
+/* 窄屏适配 */
 @media (max-width: 1024px) {
   html, body.lb-body {
     overflow: auto;
@@ -832,7 +1069,7 @@ html, body.lb-body {
   .lb-stage {
     height: auto;
     min-height: 100vh;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto auto auto;
   }
   .lb-header {
     grid-template-columns: 1fr;
@@ -845,7 +1082,8 @@ html, body.lb-body {
   .lb-team-panel.is-blue {
     text-align: left;
   }
-  .lb-team-panel.is-blue .lb-team-main {
+  .lb-team-panel.is-blue .lb-team-main,
+  .lb-team-panel.is-blue .lb-side-row {
     flex-direction: row;
   }
   .lb-team-panel.is-blue .lb-team-badges {

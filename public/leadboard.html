@@ -7,17 +7,21 @@
   <link rel="icon" type="image/jpeg" href="/assets/favicon.jpg" />
   <link rel="shortcut icon" type="image/jpeg" href="/assets/favicon.jpg" />
   <link rel="apple-touch-icon" href="/assets/favicon.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles/base.css" />
   <link rel="stylesheet" href="/styles/team-card.css" />
-  <link rel="stylesheet" href="/styles/leadboard.css?v=1" />
+  <link rel="stylesheet" href="/styles/leadboard.css?v=2" />
 </head>
 <body class="lb-body">
 
-  <!-- 赛场氛围背景层 -->
+  <!-- 赛场氛围背景层（与主站和后台完全共用同一赛场底图） -->
   <div class="arena-bg-layer" aria-hidden="true">
     <img src="/assets/PNX University Robotics Championship.png" alt="" onerror="this.style.display='none';" />
   </div>
   <div class="arena-bg-vignette lb-vignette" aria-hidden="true"></div>
+  <div class="lb-grid-overlay" aria-hidden="true"></div>
 
   <!-- 顶部隐藏导播控制条（默认隐藏，鼠标移至顶部或按 M 呼出） -->
   <div id="lb-control-bar" class="lb-control-bar" aria-label="大屏场次控制">
@@ -35,23 +39,25 @@
     </div>
   </div>
 
-  <!-- 大屏主舞台（100vh 三段式布局） -->
+  <!-- 大屏主舞台（16:9 满屏赛场 HUD 布局） -->
   <main id="lb-stage" class="lb-stage">
-    <!-- 1. 顶栏 -->
+    <!-- 1. 顶部赛事广播条 -->
     <header class="lb-header">
       <div class="lb-brand">
         <img src="/assets/favicon.jpg" alt="PnX" class="lb-brand-icon" />
         <div class="lb-brand-text">
-          <div id="lb-event-sub" class="lb-event-sub">HKUST(GZ) PnX</div>
-          <div id="lb-event-title" class="lb-event-title">校内赛实时比分</div>
+          <div id="lb-event-sub" class="lb-event-sub">2027 · 校内赛</div>
+          <div id="lb-event-title" class="lb-event-title">hkustgz PnX 校内赛</div>
         </div>
       </div>
 
-      <div class="lb-match-meta">
+      <div class="lb-broadcast-center">
+        <span class="lb-slash-accent is-red" aria-hidden="true"></span>
         <span id="lb-match-code" class="lb-match-code">—</span>
-        <span class="lb-meta-sep" aria-hidden="true">·</span>
+        <span class="lb-meta-sep" aria-hidden="true">//</span>
         <span id="lb-stage-name" class="lb-stage-name">加载中</span>
         <span id="lb-bo-pill" class="lb-bo-pill">BO1</span>
+        <span class="lb-slash-accent is-blue" aria-hidden="true"></span>
       </div>
 
       <div class="lb-status-wrap">
@@ -60,20 +66,28 @@
       </div>
     </header>
 
-    <!-- 2. 主比分板（红方 vs 大比分 vs 蓝方） -->
+    <!-- 2. 核心红蓝对抗计分板 -->
     <section id="lb-hero" class="lb-hero" aria-label="大比分"></section>
 
-    <!-- 3. 每局小分区（按 BO1–BO5 自适应） -->
+    <!-- 3. 每局小分战术面板区 -->
     <section id="lb-games" class="lb-games" aria-label="每局小分"></section>
+
+    <!-- 4. 底部场馆状态栏 -->
+    <footer class="lb-footer">
+      <div class="lb-footer-left">
+        <span class="lb-footer-dot" aria-hidden="true"></span>
+        <span>HKUST(GZ) PnX Robotics</span>
+        <span class="lb-footer-sep">|</span>
+        <span id="lb-footer-time" class="lb-footer-mono">LIVE ARENA DISPLAY</span>
+      </div>
+      <button type="button" id="lb-corner-trigger" class="lb-footer-trigger" title="点击或按 M 打开场次切换栏">
+        <span>导播控制</span>
+        <span class="lb-corner-key">M 切场 · F 全屏</span>
+      </button>
+    </footer>
   </main>
 
-  <!-- 左下角极简提示水印（点击也可呼出控制条） -->
-  <button type="button" id="lb-corner-trigger" class="lb-corner-trigger" title="点击或按 M 打开场次切换栏">
-    <span>HKUST(GZ) PnX · 实时大屏</span>
-    <span class="lb-corner-key">M 切场 / F 全屏</span>
-  </button>
-
   <script src="/scripts/team-card.js?v=6"></script>
-  <script src="/scripts/leadboard.js?v=1"></script>
+  <script src="/scripts/leadboard.js?v=2"></script>
 </body>
 </html>

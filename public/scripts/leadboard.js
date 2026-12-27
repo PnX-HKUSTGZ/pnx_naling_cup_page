@@ -53,11 +53,17 @@
   }
 
   function renderLogo(team) {
+    const hasTeam = Boolean(team && team.dbId);
+    const cls = hasTeam ? 'team-card-logo lb-team-logo' : 'team-card-logo lb-team-logo is-tbd';
     const tc = window.ScheduleApp && window.ScheduleApp.teamCard;
     if (tc && tc.renderTeamLogo) {
-      return tc.renderTeamLogo(team && team.dbId ? team : null, { className: 'lb-team-logo' });
+      return tc.renderTeamLogo(hasTeam ? team : null, {
+        className: cls,
+        ...(hasTeam ? {} : { text: '?' })
+      });
     }
-    return '<div class="lb-team-logo">' + esc((team && team.code) || '?') + '</div>';
+    const fallbackText = hasTeam ? String(team.code || team.name || '?').slice(0, 2).toUpperCase() : '?';
+    return '<span class="team-logo ' + cls + '" aria-hidden="true">' + esc(fallbackText) + '</span>';
   }
 
   function fmtNum(v) {
@@ -98,15 +104,26 @@
       return items.join('');
     };
 
+    const winPips = (wins, needed, side) => {
+      const count = Math.max(1, Number(needed || 1));
+      const lit = Math.max(0, Number(wins || 0));
+      let out = '<span class="lb-win-pips" aria-label="已胜局数">';
+      for (let i = 0; i < count; i += 1) {
+        out += '<span class="lb-pip' + (i < lit ? (' is-lit-' + side) : '') + '"></span>';
+      }
+      return out + '</span>';
+    };
+
     const redBigCls = 'lb-digit-red' + (redLoser || match.redScore === null ? ' lb-digit-muted' : '');
     const blueBigCls = 'lb-digit-blue' + (blueLoser || match.blueScore === null ? ' lb-digit-muted' : '');
 
     heroEl.innerHTML =
       '<div class="lb-team-panel is-red' + (redLoser ? ' is-loser' : '') + '">' +
+        '<div class="lb-team-ghost" aria-hidden="true">' + esc(match.red.code || 'RED') + '</div>' +
         '<div class="lb-team-main">' +
           renderLogo(match.red) +
           '<div class="lb-team-info">' +
-            '<span class="lb-side-tag is-red">红方 RED</span>' +
+            '<div class="lb-side-row"><span class="lb-side-tag is-red">RED SIDE</span>' + winPips(match.redScore, match.winsNeeded, 'red') + '</div>' +
             '<div class="lb-team-name" title="' + esc(match.red.name) + '">' + esc(match.red.name) + '</div>' +
           '</div>' +
         '</div>' +
@@ -114,7 +131,7 @@
       '</div>' +
 
       '<div class="lb-center-score">' +
-        '<div class="lb-score-kicker">大比分 · 小局胜负</div>' +
+        '<div class="lb-score-kicker">MATCH SCORE</div>' +
         '<div class="lb-big-digits">' +
           '<span class="' + redBigCls + '" data-pulse-key="match-red">' + esc(match.redScore === null ? '–' : match.redScore) + '</span>' +
           '<span class="lb-digit-colon">:</span>' +
@@ -124,10 +141,11 @@
       '</div>' +
 
       '<div class="lb-team-panel is-blue' + (blueLoser ? ' is-loser' : '') + '">' +
+        '<div class="lb-team-ghost" aria-hidden="true">' + esc(match.blue.code || 'BLUE') + '</div>' +
         '<div class="lb-team-main">' +
           renderLogo(match.blue) +
           '<div class="lb-team-info">' +
-            '<span class="lb-side-tag is-blue">蓝方 BLUE</span>' +
+            '<div class="lb-side-row"><span class="lb-side-tag is-blue">BLUE SIDE</span>' + winPips(match.blueScore, match.winsNeeded, 'blue') + '</div>' +
             '<div class="lb-team-name" title="' + esc(match.blue.name) + '">' + esc(match.blue.name) + '</div>' +
           '</div>' +
         '</div>' +
@@ -158,15 +176,16 @@
     gamesEl.style.gridTemplateColumns = `repeat(${games.length}, minmax(0, 1fr))`;
 
     gamesEl.innerHTML = games.map(g => {
-      const cardCls = 'lb-game-card is-' + esc(g.status || 'upcoming') + (isBo1 ? ' is-bo1' : '');
+      const winCls = g.status === 'finished' && (g.winnerSide === 'red' || g.winnerSide === 'blue') ? (' is-win-' + g.winnerSide) : '';
+      const cardCls = 'lb-game-card is-' + esc(g.status || 'upcoming') + winCls + (isBo1 ? ' is-bo1' : '');
       const statusText = STATUS_TEXT[g.status] || g.status;
       if (!g.saved || !g.red || !g.blue) {
         return '<article class="' + cardCls + '">' +
           '<div class="lb-game-head">' +
-            '<span class="lb-game-title">第 ' + esc(g.gameNo) + ' 局</span>' +
+            '<span class="lb-game-title">GAME ' + esc(g.gameNo) + ' · 第 ' + esc(g.gameNo) + ' 局</span>' +
             '<span class="lb-game-status is-upcoming">' + esc(statusText) + '</span>' +
           '</div>' +
-          '<div class="lb-game-score-empty">等待开局 — : —</div>' +
+          '<div class="lb-game-score-empty">STANDBY · — : —</div>' +
         '</article>';
       }
 
@@ -175,6 +194,9 @@
       const bMuted = isFin && g.winnerSide === 'red';
       const rCls = 'lb-digit-red' + (rMuted ? ' lb-digit-muted' : '');
       const bCls = 'lb-digit-blue' + (bMuted ? ' lb-digit-muted' : '');
+      const totalPts = Number(g.red.finalScore || 0) + Number(g.blue.finalScore || 0);
+      const redShare = totalPts > 0 ? Math.round((Number(g.red.finalScore || 0) / totalPts) * 100) : 50;
+      const blueShare = 100 - redShare;
 
       const zoneDefs = [
         { key: 'simpleScore', label: isBo1 ? '简单兑换区' : '简单' },
@@ -209,7 +231,7 @@
 
       return '<article class="' + cardCls + '">' +
         '<div class="lb-game-head">' +
-          '<span class="lb-game-title">第 ' + esc(g.gameNo) + ' 局</span>' +
+          '<span class="lb-game-title">GAME ' + esc(g.gameNo) + ' · 第 ' + esc(g.gameNo) + ' 局</span>' +
           '<span class="lb-game-status is-' + esc(g.status) + '">' + esc(statusText) + '</span>' +
         '</div>' +
         '<div class="lb-game-score-row">' +
@@ -217,6 +239,7 @@
           '<span class="lb-digit-colon">:</span>' +
           '<span class="' + bCls + '" data-pulse-key="g' + g.gameNo + '-blue">' + fmtNum(g.blue.finalScore) + '</span>' +
         '</div>' +
+        '<div class="lb-tug-bar" aria-hidden="true"><div class="lb-tug-red" style="width:' + redShare + '%"></div><div class="lb-tug-blue" style="width:' + blueShare + '%"></div></div>' +
         '<div class="lb-zones-grid">' + zonesHtml + '</div>' +
         '<div class="lb-game-flags">' + renderGameFlags(g.red, 'red') + renderGameFlags(g.blue, 'blue') + '</div>' +
       '</article>';
@@ -307,6 +330,13 @@
         statusEl.textContent = '待机中';
         statusEl.className = 'lb-status-pill is-upcoming';
       }
+    }
+
+    const footerTimeEl = document.getElementById('lb-footer-time');
+    if (footerTimeEl) {
+      footerTimeEl.textContent = match
+        ? `${match.dateKey || ''} ${match.timeSlot || ''} · ${MODE_TEXT[data.mode] || 'LIVE ARENA DISPLAY'}`.trim()
+        : (MODE_TEXT[data.mode] || 'LIVE ARENA DISPLAY');
     }
 
     renderHero(match);

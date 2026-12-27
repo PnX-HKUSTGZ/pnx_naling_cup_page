@@ -243,18 +243,6 @@
     return { status: modalBody.querySelector('#sg-status').value, resultStatus: modalBody.querySelector('#sg-result-status').value, red: red, blue: blue, redCalc: redCalc, blueCalc: blueCalc, winnerSide: winnerSide };
   }
 
-  function projectedScore(state, local) {
-    const rows = state.games.filter(game => Number(game.gameNo) !== Number(state.currentNo));
-    let red = 0;
-    let blue = 0;
-    rows.concat([{ status: local.status, resultStatus: local.resultStatus, winnerSide: local.winnerSide }]).forEach(game => {
-      if (game.status !== 'finished' && game.resultStatus !== 'official') return;
-      if (game.winnerSide === 'red') red += 1;
-      if (game.winnerSide === 'blue') blue += 1;
-    });
-    return { red: red, blue: blue };
-  }
-
   function statusDot(status) {
     const colors = { upcoming: 'bg-slate-400', live: 'bg-emerald-400', pending_review: 'bg-amber-400', finished: 'bg-sky-400' };
     return '<span class="inline-block w-2 h-2 rounded-full ' + (colors[status] || 'bg-slate-400') + '"></span>';
@@ -292,9 +280,9 @@
     let html = '<form id="score-game-form" class="space-y-4">' +
       '<div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><div class="admin-label">赛制</div><div class="h-9 px-3 rounded-lg bg-black/25 border border-white/10 flex items-center admin-mono text-sm font-bold text-[#60a5fa]">' + esc(state.latestMatch.boFormat || 'BO1') + '</div></div><div class="flex-1 min-w-[220px]"><div class="admin-label">小局标签页</div><div class="flex flex-wrap gap-1.5">' + renderTabs(state) + '</div></div>';
     if (hasSaved) html += '<button type="button" id="sg-delete" class="admin-btn admin-btn--danger admin-btn--sm self-end">删除第 ' + esc(state.currentNo) + ' 局</button>';
-    html += '</div><div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><label class="admin-label">当前小局状态</label><select id="sg-status" class="admin-select">' + statusOptions(game.status || 'upcoming') + '</select></div><div><label class="admin-label">当前结果状态</label><select id="sg-result-status" class="admin-select">' + resultOptions(game.resultStatus || 'draft') + '</select></div><div class="ml-auto text-sm font-bold text-white" data-projected-top>预计本局胜方：— · 预计整场小局胜负比：0 : 0</div></div>' +
+    html += '</div><div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><label class="admin-label">当前小局状态</label><select id="sg-status" class="admin-select">' + statusOptions(game.status || 'upcoming') + '</select></div><div><label class="admin-label">当前结果状态</label><select id="sg-result-status" class="admin-select">' + resultOptions(game.resultStatus || 'draft') + '</select></div></div>' +
       '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">' + renderSideCard('red', game, state.levels, config, state.latestMatch) + renderSideCard('blue', game, state.levels, config, state.latestMatch) + '</div>' +
-      '<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div class="text-sm font-bold text-white" data-projected-bottom>预计本局胜方：— · 预计整场小局胜负比：0 : 0</div><div class="text-[11.5px] ' + (state.latestMatch.stageCode === 'TRAINING' ? 'text-[#fbbf24] font-semibold' : 'text-[#7e98b8]') + '">' + (state.latestMatch.stageCode === 'TRAINING' ? '⚠ 适应性训练仅作赛程展示，不计入瑞士轮积分榜及任何 18 项关键数据指标。' : '提示：仅 official 小局会进入瑞士轮正式积分榜与 18 项关键数据榜单。') + '</div></div>' +
+      '<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div class="text-[11.5px] ' + (state.latestMatch.stageCode === 'TRAINING' ? 'text-[#fbbf24] font-semibold' : 'text-[#7e98b8]') + '">' + (state.latestMatch.stageCode === 'TRAINING' ? '⚠ 适应性训练仅作赛程展示，不计入瑞士轮积分榜及任何 18 项关键数据指标。' : '提示：仅 official 小局会进入瑞士轮正式积分榜与 18 项关键数据榜单。') + '</div></div>' +
       '<div><label class="admin-label">修订说明 / 原因（可选，写入审计日志）</label><input id="sg-reason" class="admin-input" placeholder="例如：裁判现场确认结算单" /></div><div id="sg-error" class="admin-form-error hidden"></div>' +
       '<details class="rounded-xl bg-white/[0.03] border border-white/10 p-3"><summary class="cursor-pointer text-sm font-bold text-white">本场修改审计记录（' + esc(state.audits.length) + '）</summary><div class="mt-3">' + renderAudits(state.audits) + '</div></details>' +
       '<div class="flex justify-end gap-2 pt-2 border-t border-white/10"><button type="button" class="admin-btn" id="sg-cancel">取消</button><button type="submit" class="admin-btn admin-btn--primary px-5" id="sg-save">保存第 ' + esc(state.currentNo) + ' 局（写入审计）</button></div></form>';
@@ -344,12 +332,6 @@
         if (multiplier) multiplier.textContent = '×' + calc.effectiveMultiplier(zone);
       });
     });
-    const projected = projectedScore(state, local);
-    const projectedText = '预计本局胜方：' + (local.winnerSide === 'red' ? '红方' : local.winnerSide === 'blue' ? '蓝方' : '平局') + ' · 预计整场小局胜负比：' + projected.red + ' : ' + projected.blue;
-    const top = modalBody.querySelector('[data-projected-top]');
-    const bottom = modalBody.querySelector('[data-projected-bottom]');
-    if (top) top.textContent = projectedText;
-    if (bottom) bottom.textContent = projectedText;
     return local;
   }
 

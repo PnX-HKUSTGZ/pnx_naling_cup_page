@@ -245,6 +245,102 @@ function gameAuditSnapshot(gameRow, match) {
     entries: exRows
   };
 }
+function gameStatusToResultStatus(status) {
+  return status === 'finished' ? 'official' : status === 'live' ? 'live_preview' : status === 'pending_review' ? 'pending_review' : 'draft';
+}
+
+function loadGameSideInput(existing, side, exchangeRows) {
+  if (!existing) {
+    return {
+      useSimple: false, yellowCards: 0, redCard: false,
+      weightKg: null, lengthMm: null, widthMm: null, heightMm: null, maxDimMm: null,
+      specPenaltyPct: 0, manualAdjust: 0, entries: []
+    };
+  }
+  const optNum = (v) => (v === null || v === undefined ? null : Number(v));
+  const p = side === 'red' ? 'red_' : 'blue_';
+  return {
+    useSimple: Boolean(existing[`${p}use_simple`]),
+    yellowCards: Number(existing[`${p}yellow_cards`] || 0),
+    redCard: Boolean(existing[`${p}red_card`]),
+    weightKg: optNum(existing[`${p}weight_kg`]),
+    lengthMm: optNum(existing[`${p}length_mm`]),
+    widthMm: optNum(existing[`${p}width_mm`]),
+    heightMm: optNum(existing[`${p}height_mm`]),
+    maxDimMm: optNum(existing[`${p}max_dim_mm`]),
+    specPenaltyPct: Number(existing[`${p}spec_penalty_pct`] || 0),
+    manualAdjust: Number(existing[`${p}manual_adjust`] || 0),
+    entries: exchangeRows
+      .filter((e) => e.side === side)
+      .map((e) => ({ zone: e.zone, levelCode: e.level_code || '', oreType: e.ore_type, quantity: Number(e.quantity || 0) }))
+  };
+}
+
+function saveGameInTx(match, gameNo, status, redInput, blueInput, levels, scoringConfig, reason, operator, existing) {
+  const id = Number(match.id);
+  const resultStatus = gameStatusToResultStatus(status);
+  const beforeSnap = gameAuditSnapshot(existing, match);
+  const redCalc = computeGameSide(redInput, levels, scoringConfig);
+  const blueCalc = computeGameSide(blueInput, levels, scoringConfig);
+  let winnerSide = 'draw';
+  if (redCalc.forfeited && !blueCalc.forfeited) winnerSide = 'blue';
+  else if (blueCalc.forfeited && !redCalc.forfeited) winnerSide = 'red';
+  else if (redCalc.forfeited && blueCalc.forfeited) winnerSide = 'draw';
+  else if (redCalc.finalScore > blueCalc.finalScore) winnerSide = 'red';
+  else if (blueCalc.finalScore > redCalc.finalScore) winnerSide = 'blue';
+
+  run(`INSERT INTO match_games(
+        match_id,game_no,status,result_status,
+        red_use_simple,blue_use_simple,red_yellow_cards,blue_yellow_cards,red_red_card,blue_red_card,
+        red_weight_kg,red_length_mm,red_width_mm,red_height_mm,red_max_dim_mm,
+        blue_weight_kg,blue_length_mm,blue_width_mm,blue_height_mm,blue_max_dim_mm,
+        red_spec_penalty_pct,blue_spec_penalty_pct,red_manual_adjust,blue_manual_adjust,
+        red_raw_score,blue_raw_score,red_final_score,blue_final_score,winner_side,reason,updated_by,updated_at
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+      ON CONFLICT(match_id,game_no) DO UPDATE SET
+        status=excluded.status, result_status=excluded.result_status,
+        red_use_simple=excluded.red_use_simple, blue_use_simple=excluded.blue_use_simple,
+        red_yellow_cards=excluded.red_yellow_cards, blue_yellow_cards=excluded.blue_yellow_cards,
+        red_red_card=excluded.red_red_card, blue_red_card=excluded.blue_red_card,
+        red_weight_kg=excluded.red_weight_kg, red_length_mm=excluded.red_length_mm,
+        red_width_mm=excluded.red_width_mm, red_height_mm=excluded.red_height_mm,
+        red_max_dim_mm=excluded.red_max_dim_mm,
+        blue_weight_kg=excluded.blue_weight_kg, blue_length_mm=excluded.blue_length_mm,
+        blue_width_mm=excluded.blue_width_mm, blue_height_mm=excluded.blue_height_mm,
+        blue_max_dim_mm=excluded.blue_max_dim_mm,
+        red_spec_penalty_pct=excluded.red_spec_penalty_pct, blue_spec_penalty_pct=excluded.blue_spec_penalty_pct,
+        red_manual_adjust=excluded.red_manual_adjust, blue_manual_adjust=excluded.blue_manual_adjust,
+        red_raw_score=excluded.red_raw_score, blue_raw_score=excluded.blue_raw_score,
+        red_final_score=excluded.red_final_score, blue_final_score=excluded.blue_final_score,
+        winner_side=excluded.winner_side, reason=excluded.reason, updated_by=excluded.updated_by,
+        updated_at=CURRENT_TIMESTAMP`, [
+    id, gameNo, status, resultStatus,
+    redCalc.useSimple ? 1 : 0, blueCalc.useSimple ? 1 : 0,
+    redCalc.yellowCards, blueCalc.yellowCards, redCalc.redCard ? 1 : 0, blueCalc.redCard ? 1 : 0,
+    redCalc.weightKg, redCalc.lengthMm, redCalc.widthMm, redCalc.heightMm, redCalc.maxDimMm,
+    blueCalc.weightKg, blueCalc.lengthMm, blueCalc.widthMm, blueCalc.heightMm, blueCalc.maxDimMm,
+    redCalc.specPenaltyPct, blueCalc.specPenaltyPct, redCalc.manualAdjust, blueCalc.manualAdjust,
+    redCalc.rawScore, blueCalc.rawScore, redCalc.finalScore, blueCalc.finalScore,
+    winnerSide, reason, operator
+  ]);
+  const gameRow = one('SELECT * FROM match_games WHERE match_id=? AND game_no=?', [id, gameNo]);
+  run('DELETE FROM match_game_exchanges WHERE game_id=?', [Number(gameRow.id)]);
+  const ins = db.prepare(`INSERT INTO match_game_exchanges
+    (game_id,match_id,side,team_id,zone,level_code,level_order,ore_type,quantity,base_value,applied_multiplier,score)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+  for (const [side, teamId, calc] of [['red', match.red_team_id, redCalc], ['blue', match.blue_team_id, blueCalc]]) {
+    for (const e of calc.normalizedEntries) {
+      ins.run(Number(gameRow.id), id, side, teamId || null, e.zone, e.levelCode, e.levelOrder, e.oreType, e.quantity, e.baseValue, e.appliedMultiplier, e.score);
+    }
+  }
+  const afterSnap = gameAuditSnapshot(gameRow, match);
+  audit(beforeSnap ? 'update' : 'create', 'match_game', id, beforeSnap, afterSnap, operator, reason || `save G${gameNo}`, match.event_id);
+  const rollup = rollupMatchFromGames(id, operator, reason || `rollup after G${gameNo}`);
+  const exRows = q('SELECT * FROM match_game_exchanges WHERE game_id=?', [Number(gameRow.id)]);
+  const savedGame = buildGameResponse(gameRow, exRows, levels, scoringConfig);
+  return { savedGame, rollup };
+}
+
 function queryAdminMatches(eventId, url) {
   const params = [Number(eventId)]; let sql = `SELECT m.*,s.stage_code FROM matches m JOIN stages s ON s.id=m.stage_id WHERE m.event_id=?`;
   if (url.searchParams.get('stage')) { sql += ' AND s.stage_code=?'; params.push(url.searchParams.get('stage')); }
@@ -429,6 +525,163 @@ async function handle(req, res) {
     });
   }
 
+  m = pathname.match(/^\/api\/admin\/matches\/([^/]+)\/games\/(\d+)\/section$/);
+  if (m && req.method === 'PATCH') {
+    const id = resolveMatchId(decodeURIComponent(m[1]));
+    if (!id) return send(res, 404, { error: 'match not found' });
+    const gameNo = Number(m[2]);
+    const match = getMatchRow(id);
+    if (!match.red_team_id || !match.blue_team_id) return send(res, 400, { error: '请先在赛程拓扑中指定红方和蓝方队伍后再登记成绩' });
+    if (Number(match.red_team_id) === Number(match.blue_team_id)) return send(res, 400, { error: '红方和蓝方不能是同一支队伍' });
+    const maxGames = boMaxGames(match.bo_format);
+    if (!Number.isInteger(gameNo) || gameNo < 1 || gameNo > 5) return send(res, 400, { error: 'gameNo must be between 1 and 5' });
+    if (gameNo > maxGames) return send(res, 400, { error: `gameNo ${gameNo} exceeds ${match.bo_format} (max ${maxGames})` });
+
+    const body = await readJson(req);
+    const side = String(body.side || '');
+    const section = String(body.section || '');
+    const exchangeSections = ['simple', 'vision', 'step', 'peg'];
+    const allSections = [...exchangeSections, 'inspection', 'penalty'];
+    if (!['red', 'blue'].includes(side)) return send(res, 400, { error: 'side must be red or blue' });
+    if (!allSections.includes(section)) return send(res, 400, { error: 'invalid section' });
+
+    const isExchange = exchangeSections.includes(section);
+    const mode = body.mode ? String(body.mode) : (isExchange ? 'delta' : 'overwrite');
+    if (isExchange && !['delta', 'overwrite'].includes(mode)) return send(res, 400, { error: 'mode must be delta or overwrite' });
+    if (!isExchange && mode !== 'overwrite') return send(res, 400, { error: '检录与判罚仅支持覆盖修改 (overwrite)' });
+
+    const sectionLabels = { simple: '简单兑换区', vision: '视觉自动兑换区', step: '台阶兑换区', peg: '插杆兑换区', inspection: '检录', penalty: '判罚' };
+    const sideLabel = side === 'red' ? '红方' : '蓝方';
+    const modeLabel = mode === 'delta' ? '增量' : '覆盖';
+    const userReason = String(body.reason || '').trim();
+    const auditReason = `[G${gameNo}·${sideLabel}·${sectionLabels[section]}·${modeLabel}]${userReason ? ' ' + userReason : ''}`;
+
+    const levels = q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no,id', [match.event_id]);
+    const activeLevelCodes = new Set(levels.map((lv) => String(lv.code)));
+    const scoringConfig = getEventScoringConfig(match.event_id);
+
+    let result;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = one('SELECT * FROM match_games WHERE match_id=? AND game_no=?', [id, gameNo]);
+      const existingExchanges = existing ? q('SELECT * FROM match_game_exchanges WHERE game_id=?', [Number(existing.id)]) : [];
+      const redInput = loadGameSideInput(existing, 'red', existingExchanges);
+      const blueInput = loadGameSideInput(existing, 'blue', existingExchanges);
+      const target = side === 'red' ? redInput : blueInput;
+      const status = existing?.status || 'upcoming';
+
+      if (isExchange) {
+        const incoming = Array.isArray(body.entries) ? body.entries : [];
+        const otherEntries = target.entries.filter((e) => e.zone !== section);
+        const zoneMap = new Map();
+        if (mode === 'delta') {
+          for (const e of target.entries) {
+            if (e.zone !== section) continue;
+            const k = `${e.levelCode || ''}|${e.oreType}`;
+            zoneMap.set(k, (zoneMap.get(k) || 0) + Math.max(0, Math.round(Number(e.quantity || 0))));
+          }
+        }
+        for (const item of incoming) {
+          if (!item) continue;
+          const oreType = String(item.oreType || item.ore_type || '');
+          if (!['golf', 'sandbag', 'energy'].includes(oreType)) continue;
+          const levelCode = section === 'vision' ? String(item.levelCode || item.level_code || '') : '';
+          if (section === 'vision' && !activeLevelCodes.has(levelCode)) continue;
+          const rawQty = Number(item.quantity);
+          if (!Number.isFinite(rawQty)) continue;
+          const k = `${levelCode}|${oreType}`;
+          if (mode === 'delta') {
+            zoneMap.set(k, Math.max(0, (zoneMap.get(k) || 0) + Math.round(rawQty)));
+          } else {
+            zoneMap.set(k, Math.max(0, Math.round(rawQty)));
+          }
+        }
+        const nextZoneEntries = [];
+        for (const [k, qty] of zoneMap.entries()) {
+          if (qty <= 0) continue;
+          const [levelCode, oreType] = k.split('|');
+          nextZoneEntries.push({ zone: section, levelCode, oreType, quantity: qty });
+        }
+        target.entries = [...otherEntries, ...nextZoneEntries];
+        target.useSimple = target.entries.some((e) => e.zone === 'simple' && e.quantity > 0);
+      } else if (section === 'inspection') {
+        const ins = body.inspection && typeof body.inspection === 'object' ? body.inspection : body;
+        const opt = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+        target.weightKg = opt(ins.weightKg);
+        target.lengthMm = opt(ins.lengthMm);
+        target.widthMm = opt(ins.widthMm);
+        target.heightMm = opt(ins.heightMm);
+        target.maxDimMm = null;
+        target.specPenaltyPct = 0;
+      } else if (section === 'penalty') {
+        const pen = body.penalty && typeof body.penalty === 'object' ? body.penalty : body;
+        target.yellowCards = Math.max(0, Math.round(Number(pen.yellowCards || 0)));
+        target.redCard = Boolean(pen.redCard);
+        target.manualAdjust = Number.isFinite(Number(pen.manualAdjust)) ? Number(pen.manualAdjust) : 0;
+      }
+
+      result = saveGameInTx(match, gameNo, status, redInput, blueInput, levels, scoringConfig, auditReason, user.username, existing);
+      db.exec('COMMIT');
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch {}
+      throw error;
+    }
+    invalidate(match.event_id);
+    return send(res, 200, {
+      ok: true,
+      game: result.savedGame,
+      match: adminMatchResponse(getMatchRow(id)),
+      rollup: result.rollup,
+      advancedMatches: result.rollup?.advancedMatches || [],
+      version: computeDataVersion(match.event_id)
+    });
+  }
+
+  m = pathname.match(/^\/api\/admin\/matches\/([^/]+)\/games\/(\d+)\/status$/);
+  if (m && req.method === 'PATCH') {
+    const id = resolveMatchId(decodeURIComponent(m[1]));
+    if (!id) return send(res, 404, { error: 'match not found' });
+    const gameNo = Number(m[2]);
+    const match = getMatchRow(id);
+    if (!match.red_team_id || !match.blue_team_id) return send(res, 400, { error: '请先在赛程拓扑中指定红方和蓝方队伍后再修改小局状态' });
+    if (Number(match.red_team_id) === Number(match.blue_team_id)) return send(res, 400, { error: '红方和蓝方不能是同一支队伍' });
+    const maxGames = boMaxGames(match.bo_format);
+    if (!Number.isInteger(gameNo) || gameNo < 1 || gameNo > 5) return send(res, 400, { error: 'gameNo must be between 1 and 5' });
+    if (gameNo > maxGames) return send(res, 400, { error: `gameNo ${gameNo} exceeds ${match.bo_format} (max ${maxGames})` });
+
+    const body = await readJson(req);
+    const status = String(body.status || '');
+    if (!['upcoming', 'live', 'pending_review', 'finished'].includes(status)) return send(res, 400, { error: 'invalid game status' });
+    const userReason = String(body.reason || '').trim();
+    const auditReason = `[G${gameNo}·状态变更→${status}]${userReason ? ' ' + userReason : ''}`;
+
+    const levels = q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no,id', [match.event_id]);
+    const scoringConfig = getEventScoringConfig(match.event_id);
+
+    let result;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = one('SELECT * FROM match_games WHERE match_id=? AND game_no=?', [id, gameNo]);
+      const existingExchanges = existing ? q('SELECT * FROM match_game_exchanges WHERE game_id=?', [Number(existing.id)]) : [];
+      const redInput = loadGameSideInput(existing, 'red', existingExchanges);
+      const blueInput = loadGameSideInput(existing, 'blue', existingExchanges);
+      result = saveGameInTx(match, gameNo, status, redInput, blueInput, levels, scoringConfig, auditReason, user.username, existing);
+      db.exec('COMMIT');
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch {}
+      throw error;
+    }
+    invalidate(match.event_id);
+    return send(res, 200, {
+      ok: true,
+      game: result.savedGame,
+      match: adminMatchResponse(getMatchRow(id)),
+      rollup: result.rollup,
+      advancedMatches: result.rollup?.advancedMatches || [],
+      version: computeDataVersion(match.event_id)
+    });
+  }
+
   m = pathname.match(/^\/api\/admin\/matches\/([^/]+)\/games\/(\d+)$/);
   if (m && req.method === 'PUT') {
     const id = resolveMatchId(decodeURIComponent(m[1]));
@@ -443,76 +696,15 @@ async function handle(req, res) {
     const body = await readJson(req);
     const status = String(body.status || 'finished');
     if (!['upcoming', 'live', 'pending_review', 'finished'].includes(status)) return send(res, 400, { error: 'invalid game status' });
-    const resultStatus = status === 'finished' ? 'official' : status === 'live' ? 'live_preview' : status === 'pending_review' ? 'pending_review' : 'draft';
     const reason = String(body.reason || '');
     const levels = q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no,id', [match.event_id]);
     const scoringConfig = getEventScoringConfig(match.event_id);
 
-    let afterSnap;
-    let rollup;
-    let savedGame;
+    let result;
     db.exec('BEGIN IMMEDIATE');
     try {
       const existing = one('SELECT * FROM match_games WHERE match_id=? AND game_no=?', [id, gameNo]);
-      const beforeSnap = gameAuditSnapshot(existing, match);
-      const redCalc = computeGameSide(body.red, levels, scoringConfig);
-      const blueCalc = computeGameSide(body.blue, levels, scoringConfig);
-      let winnerSide = 'draw';
-      if (redCalc.forfeited && !blueCalc.forfeited) winnerSide = 'blue';
-      else if (blueCalc.forfeited && !redCalc.forfeited) winnerSide = 'red';
-      else if (redCalc.forfeited && blueCalc.forfeited) winnerSide = 'draw';
-      else if (redCalc.finalScore > blueCalc.finalScore) winnerSide = 'red';
-      else if (blueCalc.finalScore > redCalc.finalScore) winnerSide = 'blue';
-
-      run(`INSERT INTO match_games(
-            match_id,game_no,status,result_status,
-            red_use_simple,blue_use_simple,red_yellow_cards,blue_yellow_cards,red_red_card,blue_red_card,
-            red_weight_kg,red_length_mm,red_width_mm,red_height_mm,red_max_dim_mm,
-            blue_weight_kg,blue_length_mm,blue_width_mm,blue_height_mm,blue_max_dim_mm,
-            red_spec_penalty_pct,blue_spec_penalty_pct,red_manual_adjust,blue_manual_adjust,
-            red_raw_score,blue_raw_score,red_final_score,blue_final_score,winner_side,reason,updated_by,updated_at
-          ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
-          ON CONFLICT(match_id,game_no) DO UPDATE SET
-            status=excluded.status, result_status=excluded.result_status,
-            red_use_simple=excluded.red_use_simple, blue_use_simple=excluded.blue_use_simple,
-            red_yellow_cards=excluded.red_yellow_cards, blue_yellow_cards=excluded.blue_yellow_cards,
-            red_red_card=excluded.red_red_card, blue_red_card=excluded.blue_red_card,
-            red_weight_kg=excluded.red_weight_kg, red_length_mm=excluded.red_length_mm,
-            red_width_mm=excluded.red_width_mm, red_height_mm=excluded.red_height_mm,
-            red_max_dim_mm=excluded.red_max_dim_mm,
-            blue_weight_kg=excluded.blue_weight_kg, blue_length_mm=excluded.blue_length_mm,
-            blue_width_mm=excluded.blue_width_mm, blue_height_mm=excluded.blue_height_mm,
-            blue_max_dim_mm=excluded.blue_max_dim_mm,
-            red_spec_penalty_pct=excluded.red_spec_penalty_pct, blue_spec_penalty_pct=excluded.blue_spec_penalty_pct,
-            red_manual_adjust=excluded.red_manual_adjust, blue_manual_adjust=excluded.blue_manual_adjust,
-            red_raw_score=excluded.red_raw_score, blue_raw_score=excluded.blue_raw_score,
-            red_final_score=excluded.red_final_score, blue_final_score=excluded.blue_final_score,
-            winner_side=excluded.winner_side, reason=excluded.reason, updated_by=excluded.updated_by,
-            updated_at=CURRENT_TIMESTAMP`, [
-        id, gameNo, status, resultStatus,
-        redCalc.useSimple ? 1 : 0, blueCalc.useSimple ? 1 : 0,
-        redCalc.yellowCards, blueCalc.yellowCards, redCalc.redCard ? 1 : 0, blueCalc.redCard ? 1 : 0,
-        redCalc.weightKg, redCalc.lengthMm, redCalc.widthMm, redCalc.heightMm, redCalc.maxDimMm,
-        blueCalc.weightKg, blueCalc.lengthMm, blueCalc.widthMm, blueCalc.heightMm, blueCalc.maxDimMm,
-        redCalc.specPenaltyPct, blueCalc.specPenaltyPct, redCalc.manualAdjust, blueCalc.manualAdjust,
-        redCalc.rawScore, blueCalc.rawScore, redCalc.finalScore, blueCalc.finalScore,
-        winnerSide, reason, user.username
-      ]);
-      const gameRow = one('SELECT * FROM match_games WHERE match_id=? AND game_no=?', [id, gameNo]);
-      run('DELETE FROM match_game_exchanges WHERE game_id=?', [Number(gameRow.id)]);
-      const ins = db.prepare(`INSERT INTO match_game_exchanges
-        (game_id,match_id,side,team_id,zone,level_code,level_order,ore_type,quantity,base_value,applied_multiplier,score)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
-      for (const [side, teamId, calc] of [['red', match.red_team_id, redCalc], ['blue', match.blue_team_id, blueCalc]]) {
-        for (const e of calc.normalizedEntries) {
-          ins.run(Number(gameRow.id), id, side, teamId || null, e.zone, e.levelCode, e.levelOrder, e.oreType, e.quantity, e.baseValue, e.appliedMultiplier, e.score);
-        }
-      }
-      afterSnap = gameAuditSnapshot(gameRow, match);
-      audit(beforeSnap ? 'update' : 'create', 'match_game', id, beforeSnap, afterSnap, user.username, reason || `save G${gameNo}`, match.event_id);
-      rollup = rollupMatchFromGames(id, user.username, reason || `rollup after G${gameNo}`);
-      const exRows = q('SELECT * FROM match_game_exchanges WHERE game_id=?', [Number(gameRow.id)]);
-      savedGame = buildGameResponse(gameRow, exRows, levels, scoringConfig);
+      result = saveGameInTx(match, gameNo, status, body.red, body.blue, levels, scoringConfig, reason, user.username, existing);
       db.exec('COMMIT');
     } catch (error) {
       try { db.exec('ROLLBACK'); } catch {}
@@ -521,10 +713,10 @@ async function handle(req, res) {
     invalidate(match.event_id);
     return send(res, 200, {
       ok: true,
-      game: savedGame,
+      game: result.savedGame,
       match: adminMatchResponse(getMatchRow(id)),
-      rollup,
-      advancedMatches: rollup?.advancedMatches || [],
+      rollup: result.rollup,
+      advancedMatches: result.rollup?.advancedMatches || [],
       version: computeDataVersion(match.event_id)
     });
   }

@@ -120,6 +120,8 @@
     saveMatchResult: (id, body) => request(`/api/admin/matches/${id}/result`, { method: 'POST', body }),
     getMatchGames: (matchId) => request(`/api/admin/matches/${matchId}/games`),
     saveMatchGame: (matchId, gameNo, body) => request(`/api/admin/matches/${matchId}/games/${gameNo}`, { method: 'PUT', body }),
+    patchMatchGameSection: (matchId, gameNo, body) => request(`/api/admin/matches/${matchId}/games/${gameNo}/section`, { method: 'PATCH', body }),
+    updateMatchGameStatus: (matchId, gameNo, status, reason = '') => request(`/api/admin/matches/${matchId}/games/${gameNo}/status`, { method: 'PATCH', body: { status, reason } }),
     deleteMatchGame: (matchId, gameNo, reason = '') => request(`/api/admin/matches/${matchId}/games/${gameNo}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`, { method: 'DELETE' }),
     getSwissByes: (eventId) => request(`/api/admin/events/${eventId}/swiss-byes`),
     saveSwissByes: (eventId, byes) => request(`/api/admin/events/${eventId}/swiss-byes`, { method: 'PUT', body: { byes } }),

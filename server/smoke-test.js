@@ -223,6 +223,48 @@ try {
   await request(`/api/admin/matches/${tr02.dbId}/games/1?reason=clear-raw-rule-test`, { method: 'DELETE', headers: jsonHeaders(token) });
   await request(`/api/admin/events/${eventId}/scoring-config`, { method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ scoringConfig: defaultScoringConfig, reason: 'restore defaults after raw tests' }) });
 
+  // 0.9 分区原子录分（增量/覆盖）与独立状态变更，防止多人并发覆盖
+  await request(`/api/admin/matches/${tr02.dbId}/games/1/section`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ side: 'red', section: 'simple', entries: [{ oreType: 'golf', quantity: 2 }], reason: 'ref A +2 golf' })
+  });
+  await request(`/api/admin/matches/${tr02.dbId}/games/1/section`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ side: 'red', section: 'vision', entries: [{ levelCode: 'L2', oreType: 'energy', quantity: 1 }], reason: 'ref B +1 L2 energy' })
+  });
+  await request(`/api/admin/matches/${tr02.dbId}/games/1/section`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ side: 'blue', section: 'step', entries: [{ oreType: 'sandbag', quantity: 2 }], reason: 'ref C blue step' })
+  });
+  await request(`/api/admin/matches/${tr02.dbId}/games/1/section`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ side: 'red', section: 'inspection', mode: 'overwrite', inspection: { weightKg: 3.8, lengthMm: 380, widthMm: 390, heightMm: 350 }, reason: 'ref D inspection' })
+  });
+  await request(`/api/admin/matches/${tr02.dbId}/games/1/section`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ side: 'blue', section: 'penalty', mode: 'overwrite', penalty: { yellowCards: 1, redCard: false, manualAdjust: 5 }, reason: 'ref E penalty' })
+  });
+  const secDelta2 = await request(`/api/admin/matches/${tr02.dbId}/games/1/section`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ side: 'red', section: 'simple', mode: 'delta', entries: [{ oreType: 'golf', quantity: 1 }], reason: 'ref A +1 more golf' })
+  });
+  assert(secDelta2.game.red.entries.find((e) => e.zone === 'simple' && e.oreType === 'golf').quantity === 3, 'delta section must accumulate quantity');
+  assert(secDelta2.game.red.entries.find((e) => e.zone === 'vision' && e.levelCode === 'L2' && e.oreType === 'energy').quantity === 1, 'delta on simple must preserve vision');
+  assert(secDelta2.game.red.weightKg === 3.8 && secDelta2.game.red.widthMm === 390, 'delta on simple must preserve inspection');
+  assert(secDelta2.game.blue.entries.find((e) => e.zone === 'step' && e.oreType === 'sandbag').quantity === 2, 'red section patch must preserve blue entries');
+  assert(secDelta2.game.blue.yellowCards === 1 && secDelta2.game.blue.manualAdjust === 5, 'red section patch must preserve blue penalty');
+  const rejectInspectionDelta = await rawRequest(`/api/admin/matches/${tr02.dbId}/games/1/section`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ side: 'red', section: 'inspection', mode: 'delta', inspection: { weightKg: 4 } })
+  });
+  assert(rejectInspectionDelta.response.status === 400, 'inspection must reject delta mode');
+  const statusOnly = await request(`/api/admin/matches/${tr02.dbId}/games/1/status`, {
+    method: 'PATCH', headers: jsonHeaders(token),
+    body: JSON.stringify({ status: 'finished', reason: 'head ref finish G1' })
+  });
+  assert(statusOnly.game.status === 'finished' && statusOnly.game.red.entries.find((e) => e.zone === 'simple' && e.oreType === 'golf').quantity === 3, 'status patch must preserve all section data');
+  await request(`/api/admin/matches/${tr02.dbId}/games/1?reason=clear-section-test`, { method: 'DELETE', headers: jsonHeaders(token) });
+
   // 1. 适应性训练零影响测试
   const tr01 = trainingMatches.find((m) => m.id === 'TR-01');
   await request(`/api/admin/matches/${tr01.dbId}/result`, {

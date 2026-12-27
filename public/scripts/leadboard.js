@@ -81,7 +81,19 @@
     return `/api/public/leadboard${qs ? '?' + qs : ''}`;
   }
 
-  function renderHero(match) {
+  function pickActiveGame(games) {
+    const list = Array.isArray(games) ? games : [];
+    if (!list.length) return null;
+    const liveGames = list.filter(g => g.status === 'live');
+    if (liveGames.length) return liveGames[liveGames.length - 1];
+    const reviewGames = list.filter(g => g.status === 'pending_review');
+    if (reviewGames.length) return reviewGames[reviewGames.length - 1];
+    const savedGames = list.filter(g => g.saved && g.red && g.blue);
+    if (savedGames.length) return savedGames[savedGames.length - 1];
+    return list[0];
+  }
+
+  function renderHero(match, games) {
     const heroEl = document.getElementById('lb-hero');
     if (!heroEl) return;
     if (!match) {
@@ -89,11 +101,31 @@
       return;
     }
 
+    const activeGame = pickActiveGame(games);
+    const hasLiveScore = Boolean(activeGame && activeGame.saved && activeGame.red && activeGame.blue);
+    const gameRedScore = hasLiveScore ? fmtNum(activeGame.red.finalScore) : '–';
+    const gameBlueScore = hasLiveScore ? fmtNum(activeGame.blue.finalScore) : '–';
+    const gameNo = activeGame ? activeGame.gameNo : 1;
+    const gameStatus = activeGame ? (activeGame.status || 'upcoming') : 'upcoming';
+    const gameStatusLabel = STATUS_TEXT[gameStatus] || '';
+    const kickerText = `GAME ${gameNo} · 第 ${gameNo} 局实时比分${gameStatusLabel ? ' · ' + gameStatusLabel : ''}`;
+
+    const gameFin = hasLiveScore && gameStatus === 'finished';
+    const gameRedMuted = !hasLiveScore || (gameFin && activeGame.winnerSide === 'blue');
+    const gameBlueMuted = !hasLiveScore || (gameFin && activeGame.winnerSide === 'red');
+    const maxDigits = Math.max(String(gameRedScore).length, String(gameBlueScore).length);
+    const digitsCompactCls = maxDigits >= 4 ? ' is-compact-xl' : (maxDigits === 3 ? ' is-compact' : '');
+
     const isFinished = match.status === 'finished';
     const redLoser = isFinished && match.winnerSide === 'blue';
     const blueLoser = isFinished && match.winnerSide === 'red';
     const redWin = isFinished && match.winnerSide === 'red';
     const blueWin = isFinished && match.winnerSide === 'blue';
+
+    const seriesRed = match.redScore === null || match.redScore === undefined ? 0 : match.redScore;
+    const seriesBlue = match.blueScore === null || match.blueScore === undefined ? 0 : match.blueScore;
+    const seriesRedCls = 'lb-series-val is-red' + (redLoser ? ' lb-digit-muted' : '');
+    const seriesBlueCls = 'lb-series-val is-blue' + (blueLoser ? ' lb-digit-muted' : '');
 
     const sideBadges = (sideObj, isWin) => {
       const items = [];
@@ -114,8 +146,8 @@
       return out + '</span>';
     };
 
-    const redBigCls = 'lb-digit-red' + (redLoser || match.redScore === null ? ' lb-digit-muted' : '');
-    const blueBigCls = 'lb-digit-blue' + (blueLoser || match.blueScore === null ? ' lb-digit-muted' : '');
+    const redBigCls = 'lb-digit-red' + (gameRedMuted ? ' lb-digit-muted' : '');
+    const blueBigCls = 'lb-digit-blue' + (gameBlueMuted ? ' lb-digit-muted' : '');
 
     heroEl.innerHTML =
       '<div class="lb-team-panel is-red' + (redLoser ? ' is-loser' : '') + '">' +
@@ -131,13 +163,20 @@
       '</div>' +
 
       '<div class="lb-center-score">' +
-        '<div class="lb-score-kicker">MATCH SCORE</div>' +
-        '<div class="lb-big-digits">' +
-          '<span class="' + redBigCls + '" data-pulse-key="match-red">' + esc(match.redScore === null ? '–' : match.redScore) + '</span>' +
+        '<div class="lb-score-kicker">' + esc(kickerText) + '</div>' +
+        '<div class="lb-big-digits' + digitsCompactCls + '">' +
+          '<span class="' + redBigCls + '" data-pulse-key="game-red">' + esc(gameRedScore) + '</span>' +
           '<span class="lb-digit-colon">:</span>' +
-          '<span class="' + blueBigCls + '" data-pulse-key="match-blue">' + esc(match.blueScore === null ? '–' : match.blueScore) + '</span>' +
+          '<span class="' + blueBigCls + '" data-pulse-key="game-blue">' + esc(gameBlueScore) + '</span>' +
         '</div>' +
-        '<div class="lb-score-sub">' + esc(match.boFormat) + ' · 先胜 ' + esc(match.winsNeeded) + ' 局' + (match.timeSlot ? ' · ' + esc(match.timeSlot) : '') + '</div>' +
+        '<div class="lb-series-box" aria-label="小局胜负大比分">' +
+          '<span class="lb-series-label">小局胜负</span>' +
+          '<span class="lb-series-digits">' +
+            '<span class="' + seriesRedCls + '" data-pulse-key="series-red">' + esc(seriesRed) + '</span>' +
+            '<span class="lb-series-colon">:</span>' +
+            '<span class="' + seriesBlueCls + '" data-pulse-key="series-blue">' + esc(seriesBlue) + '</span>' +
+          '</span>' +
+        '</div>' +
       '</div>' +
 
       '<div class="lb-team-panel is-blue' + (blueLoser ? ' is-loser' : '') + '">' +
@@ -153,111 +192,17 @@
       '</div>';
   }
 
-  function renderGameFlags(sideObj, side) {
-    if (!sideObj) return '';
-    const chips = [];
-    if (sideObj.specPenaltyPct > 0) chips.push('<span class="lb-flag-chip is-warn">检录 -' + esc(sideObj.specPenaltyPct) + '%</span>');
-    if (sideObj.yellowCards > 0) chips.push('<span class="lb-flag-chip is-warn">黄牌 ×' + esc(sideObj.yellowCards) + '</span>');
-    if (sideObj.forfeited) chips.push('<span class="lb-flag-chip is-danger">判负</span>');
-    if (sideObj.manualAdjust) chips.push('<span class="lb-flag-chip is-warn">调整 ' + (sideObj.manualAdjust > 0 ? '+' : '') + esc(sideObj.manualAdjust) + '</span>');
-    return '<div class="lb-flag-side is-' + side + '">' + chips.join('') + '</div>';
-  }
-
-  function renderGames(match, games) {
-    const gamesEl = document.getElementById('lb-games');
-    if (!gamesEl) return;
-    if (!match || !Array.isArray(games) || !games.length) {
-      gamesEl.style.gridTemplateColumns = '1fr';
-      gamesEl.innerHTML = '';
-      return;
-    }
-
-    const isBo1 = games.length === 1;
-    gamesEl.style.gridTemplateColumns = `repeat(${games.length}, minmax(0, 1fr))`;
-
-    gamesEl.innerHTML = games.map(g => {
-      const winCls = g.status === 'finished' && (g.winnerSide === 'red' || g.winnerSide === 'blue') ? (' is-win-' + g.winnerSide) : '';
-      const cardCls = 'lb-game-card is-' + esc(g.status || 'upcoming') + winCls + (isBo1 ? ' is-bo1' : '');
-      const statusText = STATUS_TEXT[g.status] || g.status;
-      if (!g.saved || !g.red || !g.blue) {
-        return '<article class="' + cardCls + '">' +
-          '<div class="lb-game-head">' +
-            '<span class="lb-game-title">GAME ' + esc(g.gameNo) + ' · 第 ' + esc(g.gameNo) + ' 局</span>' +
-            '<span class="lb-game-status is-upcoming">' + esc(statusText) + '</span>' +
-          '</div>' +
-          '<div class="lb-game-score-empty">STANDBY · — : —</div>' +
-        '</article>';
-      }
-
-      const isFin = g.status === 'finished';
-      const rMuted = isFin && g.winnerSide === 'blue';
-      const bMuted = isFin && g.winnerSide === 'red';
-      const rCls = 'lb-digit-red' + (rMuted ? ' lb-digit-muted' : '');
-      const bCls = 'lb-digit-blue' + (bMuted ? ' lb-digit-muted' : '');
-      const totalPts = Number(g.red.finalScore || 0) + Number(g.blue.finalScore || 0);
-      const redShare = totalPts > 0 ? Math.round((Number(g.red.finalScore || 0) / totalPts) * 100) : 50;
-      const blueShare = 100 - redShare;
-
-      const zoneDefs = [
-        { key: 'simpleScore', label: isBo1 ? '简单兑换区' : '简单' },
-        { key: 'visionScore', label: isBo1 ? '视觉自动兑换区' : '视觉', vision: true },
-        { key: 'stepScore', label: isBo1 ? '台阶兑换区' : '台阶' },
-        { key: 'pegScore', label: isBo1 ? '插杆兑换区' : '插杆' }
-      ];
-
-      const zonesHtml = zoneDefs.map(z => {
-        const rv = Number(g.red[z.key] || 0);
-        const bv = Number(g.blue[z.key] || 0);
-        const rLv = z.vision && g.red.visionMaxCode ? '<span class="lb-zone-lv">' + esc(g.red.visionMaxCode) + '</span>' : '';
-        const bLv = z.vision && g.blue.visionMaxCode ? '<span class="lb-zone-lv">' + esc(g.blue.visionMaxCode) + '</span>' : '';
-        if (isBo1) {
-          const maxV = Math.max(rv, bv, 1);
-          const rPct = Math.round((rv / maxV) * 100);
-          const bPct = Math.round((bv / maxV) * 100);
-          return '<div class="lb-zone-row">' +
-            '<span class="lb-zone-val is-red">' + fmtNum(rv) + rLv + '</span>' +
-            '<div class="lb-bar-track is-red"><div class="lb-bar-fill is-red" style="width:' + rPct + '%"></div></div>' +
-            '<span class="lb-zone-label">' + esc(z.label) + '</span>' +
-            '<div class="lb-bar-track is-blue"><div class="lb-bar-fill is-blue" style="width:' + bPct + '%"></div></div>' +
-            '<span class="lb-zone-val is-blue">' + bLv + fmtNum(bv) + '</span>' +
-          '</div>';
-        }
-        return '<div class="lb-zone-row">' +
-          '<span class="lb-zone-val is-red">' + fmtNum(rv) + rLv + '</span>' +
-          '<span class="lb-zone-label">' + esc(z.label) + '</span>' +
-          '<span class="lb-zone-val is-blue">' + bLv + fmtNum(bv) + '</span>' +
-        '</div>';
-      }).join('');
-
-      return '<article class="' + cardCls + '">' +
-        '<div class="lb-game-head">' +
-          '<span class="lb-game-title">GAME ' + esc(g.gameNo) + ' · 第 ' + esc(g.gameNo) + ' 局</span>' +
-          '<span class="lb-game-status is-' + esc(g.status) + '">' + esc(statusText) + '</span>' +
-        '</div>' +
-        '<div class="lb-game-score-row">' +
-          '<span class="' + rCls + '" data-pulse-key="g' + g.gameNo + '-red">' + fmtNum(g.red.finalScore) + '</span>' +
-          '<span class="lb-digit-colon">:</span>' +
-          '<span class="' + bCls + '" data-pulse-key="g' + g.gameNo + '-blue">' + fmtNum(g.blue.finalScore) + '</span>' +
-        '</div>' +
-        '<div class="lb-tug-bar" aria-hidden="true"><div class="lb-tug-red" style="width:' + redShare + '%"></div><div class="lb-tug-blue" style="width:' + blueShare + '%"></div></div>' +
-        '<div class="lb-zones-grid">' + zonesHtml + '</div>' +
-        '<div class="lb-game-flags">' + renderGameFlags(g.red, 'red') + renderGameFlags(g.blue, 'blue') + '</div>' +
-      '</article>';
-    }).join('');
-  }
-
   function applyScorePulses(match, games) {
     const nextMap = new Map();
+    const activeGame = pickActiveGame(games);
     if (match) {
-      nextMap.set('match-red', String(match.redScore));
-      nextMap.set('match-blue', String(match.blueScore));
+      nextMap.set('series-red', String(match.redScore ?? 0));
+      nextMap.set('series-blue', String(match.blueScore ?? 0));
     }
-    (games || []).forEach(g => {
-      if (g.saved && g.red && g.blue) {
-        nextMap.set('g' + g.gameNo + '-red', String(g.red.finalScore));
-        nextMap.set('g' + g.gameNo + '-blue', String(g.blue.finalScore));
-      }
-    });
+    if (activeGame && activeGame.saved && activeGame.red && activeGame.blue) {
+      nextMap.set('game-red', `${activeGame.gameNo}:${activeGame.red.finalScore}`);
+      nextMap.set('game-blue', `${activeGame.gameNo}:${activeGame.blue.finalScore}`);
+    }
 
     const sameMatch = match && lastMatchId === match.dbId;
     if (sameMatch) {
@@ -339,8 +284,7 @@
         : (MODE_TEXT[data.mode] || 'LIVE ARENA DISPLAY');
     }
 
-    renderHero(match);
-    renderGames(match, data.games || []);
+    renderHero(match, data.games || []);
     applyScorePulses(match, data.games || []);
     updateControlBar(data);
   }

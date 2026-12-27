@@ -58,6 +58,7 @@ export function migrate() {
   addColumn('events', 'status', "TEXT DEFAULT 'draft'");
   addColumn('events', 'scoring_rule_version', "TEXT DEFAULT 'swiss-v1'");
   addColumn('events', 'scoring_config_json', "TEXT NOT NULL DEFAULT '{}'");
+  addColumn('events', 'featured_match_id', 'INTEGER');
   addColumn('events', 'created_at', "TEXT DEFAULT CURRENT_TIMESTAMP");
   addColumn('events', 'updated_at', "TEXT DEFAULT CURRENT_TIMESTAMP");
   if (tableExists('events')) {

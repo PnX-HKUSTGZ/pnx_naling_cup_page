@@ -789,10 +789,20 @@
     if (!container || !ctx.eventId) return;
     container.innerHTML = '<div class="admin-card p-8 text-center text-sm text-[#9bb2cd]">正在加载赛程列表...</div>';
     try {
-      const response = await api.getMatches(ctx.eventId, filters);
+      const [response, eventsResp] = await Promise.all([
+        api.getMatches(ctx.eventId, filters),
+        api.getEvents()
+      ]);
       const matches = Array.isArray(response.matches) ? response.matches : (Array.isArray(response) ? response : []);
+      const eventsList = Array.isArray(eventsResp.events) ? eventsResp.events : (Array.isArray(eventsResp) ? eventsResp : []);
+      const curEvent = eventsList.find(ev => Number(ev.id) === Number(ctx.eventId)) || {};
+      const featuredMatchId = curEvent.featuredMatchId ? Number(curEvent.featuredMatchId) : null;
+      const featuredMatchObj = featuredMatchId ? matches.find(m => Number(m.dbId) === featuredMatchId) : null;
       lastMatches = matches;
-      let html = '<div class="stats-heading"><div class="stats-heading-main"><div class="stats-heading-line"><span class="stats-heading-accent" aria-hidden="true"></span><h2>比赛录分与小局原始规则录入</h2></div></div><div class="stats-heading-meta admin-mono">共 ' + esc(matches.length) + ' 场 · 点击任意场次查看小局并按分区录分</div></div>' +
+      let html = '<div class="stats-heading"><div class="stats-heading-main"><div class="stats-heading-line"><span class="stats-heading-accent" aria-hidden="true"></span><h2>比赛录分与小局原始规则录入</h2></div></div><div class="flex flex-wrap items-center gap-2">' +
+        (featuredMatchId ? '<span class="admin-badge is-override">大屏已投：' + esc(featuredMatchObj ? featuredMatchObj.matchCode : ('#' + featuredMatchId)) + '</span><button type="button" id="scoring-clear-featured-btn" class="admin-btn admin-btn--sm">取消投屏锁定</button>' : '') +
+        '<a href="/leadboard" target="_blank" rel="noopener" class="admin-btn admin-btn--gold admin-btn--sm">打开大屏 /leadboard ↗</a>' +
+      '</div></div>' +
         '<div class="admin-toolbar"><button type="button" class="admin-filter-pill ' + (filters.stage === '' ? 'is-active' : '') + '" data-stage="">全部赛段</button><button type="button" class="admin-filter-pill ' + (filters.stage === 'TRAINING' ? 'is-active' : '') + '" data-stage="TRAINING">适应性训练</button><button type="button" class="admin-filter-pill ' + (filters.stage === 'SWISS' ? 'is-active' : '') + '" data-stage="SWISS">瑞士轮</button><button type="button" class="admin-filter-pill ' + (filters.stage === 'KO' ? 'is-active' : '') + '" data-stage="KO">淘汰赛</button><span class="w-px h-5 bg-white/15 mx-1"></span>' +
         '<select id="scoring-date-filter" class="admin-select" style="width:140px;min-height:30px;padding:4px 8px;"><option value="" ' + (filters.date === '' ? 'selected' : '') + '>全部日期</option><option value="12-27" ' + (filters.date === '12-27' ? 'selected' : '') + '>12-27 训练</option><option value="12-28" ' + (filters.date === '12-28' ? 'selected' : '') + '>12-28 瑞士轮</option><option value="12-29" ' + (filters.date === '12-29' ? 'selected' : '') + '>12-29 淘汰赛</option></select>' +
         '<select id="scoring-status-filter" class="admin-select" style="width:140px;min-height:30px;padding:4px 8px;"><option value="" ' + (filters.status === '' ? 'selected' : '') + '>全部状态</option><option value="upcoming" ' + (filters.status === 'upcoming' ? 'selected' : '') + '>未开始</option><option value="live" ' + (filters.status === 'live' ? 'selected' : '') + '>进行中</option><option value="pending_review" ' + (filters.status === 'pending_review' ? 'selected' : '') + '>待复核</option><option value="finished" ' + (filters.status === 'finished' ? 'selected' : '') + '>已结束</option></select><button type="button" id="scoring-refresh-btn" class="admin-btn admin-btn--sm ml-auto">刷新列表</button></div>' +
@@ -804,7 +814,8 @@
           let gameLabels = '';
           if (Array.isArray(match.games)) gameLabels = match.games.map(game => '<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded ' + ((game.status === 'live' || game.resultStatus === 'live_preview') ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-[#9bb2cd]') + '">' + statusDot(game.status) + 'G' + esc(game.gameNo) + ' ' + esc(game.redFinalScore) + ':' + esc(game.blueFinalScore) + '</span>').join('');
           const hasBothTeams = Boolean(match.redTeamDbId && match.blueTeamDbId);
-          return '<tr class="' + rowClass + '"><td class="admin-mono font-bold text-[#fbbf24]">' + esc(match.matchCode) + (Array.isArray(match.overrides) && match.overrides.length ? '<span class="admin-badge is-override ml-1">覆盖</span>' : '') + '</td><td class="admin-mono text-xs text-[#b8cce3]"><div>' + esc(match.dateKey || '-') + '</div><div class="text-[#7e98b8]">' + esc(match.timeSlot || '时间待定') + '</div></td><td class="text-xs"><span class="font-semibold text-white">' + esc(match.stageCode) + '</span><span class="text-[#7e98b8] ml-1">' + esc(match.boFormat) + '</span></td><td><span class="stats-team">' + renderLogo(match.redName || 'TBD', match.redTeamKey || 'R', match.redLogo) + '<span class="text-[#fecaca] font-semibold">' + esc(match.redName || match.redPlaceholder || '待定') + '</span></span></td><td class="text-center admin-mono font-extrabold text-base whitespace-nowrap"><span class="text-[#f87171]">' + esc(result ? result.redScore : '–') + '</span><span class="text-[#64748b] mx-1">:</span><span class="text-[#60a5fa]">' + esc(result ? result.blueScore : '–') + '</span>' + (gameLabels ? '<div class="flex flex-wrap justify-center gap-1 mt-1">' + gameLabels + '</div>' : '') + '</td><td><span class="stats-team">' + renderLogo(match.blueName || 'TBD', match.blueTeamKey || 'B', match.blueLogo) + '<span class="text-[#bfdbfe] font-semibold">' + esc(match.blueName || match.bluePlaceholder || '待定') + '</span></span></td><td class="text-center"><span class="admin-badge is-' + esc(match.status) + '">' + esc(STATUS_TEXT[match.status] || match.status) + '</span></td><td class="text-right whitespace-nowrap"><div class="inline-flex items-center gap-1.5">' + (hasBothTeams && match.status !== 'live' && match.status !== 'finished' ? '<button type="button" class="admin-btn admin-btn--sm" data-set-live="' + esc(match.dbId) + '">开赛</button>' : '') + (hasBothTeams ? '<button type="button" class="admin-btn admin-btn--primary admin-btn--sm" data-open-score="' + esc(match.dbId) + '">录分/明细</button>' : '<button type="button" class="admin-btn admin-btn--sm" disabled title="请先在赛程拓扑中指定红蓝双方队伍">待指定双方</button>') + '</div></td></tr>';
+          const isFeatured = featuredMatchId && Number(match.dbId) === featuredMatchId;
+          return '<tr class="' + rowClass + '"><td class="admin-mono font-bold text-[#fbbf24]">' + esc(match.matchCode) + (isFeatured ? '<span class="admin-badge is-override ml-1">大屏</span>' : '') + (Array.isArray(match.overrides) && match.overrides.length ? '<span class="admin-badge is-override ml-1">覆盖</span>' : '') + '</td><td class="admin-mono text-xs text-[#b8cce3]"><div>' + esc(match.dateKey || '-') + '</div><div class="text-[#7e98b8]">' + esc(match.timeSlot || '时间待定') + '</div></td><td class="text-xs"><span class="font-semibold text-white">' + esc(match.stageCode) + '</span><span class="text-[#7e98b8] ml-1">' + esc(match.boFormat) + '</span></td><td><span class="stats-team">' + renderLogo(match.redName || 'TBD', match.redTeamKey || 'R', match.redLogo) + '<span class="text-[#fecaca] font-semibold">' + esc(match.redName || match.redPlaceholder || '待定') + '</span></span></td><td class="text-center admin-mono font-extrabold text-base whitespace-nowrap"><span class="text-[#f87171]">' + esc(result ? result.redScore : '–') + '</span><span class="text-[#64748b] mx-1">:</span><span class="text-[#60a5fa]">' + esc(result ? result.blueScore : '–') + '</span>' + (gameLabels ? '<div class="flex flex-wrap justify-center gap-1 mt-1">' + gameLabels + '</div>' : '') + '</td><td><span class="stats-team">' + renderLogo(match.blueName || 'TBD', match.blueTeamKey || 'B', match.blueLogo) + '<span class="text-[#bfdbfe] font-semibold">' + esc(match.blueName || match.bluePlaceholder || '待定') + '</span></span></td><td class="text-center"><span class="admin-badge is-' + esc(match.status) + '">' + esc(STATUS_TEXT[match.status] || match.status) + '</span></td><td class="text-right whitespace-nowrap"><div class="inline-flex items-center gap-1.5"><button type="button" class="admin-btn ' + (isFeatured ? 'admin-btn--gold' : '') + ' admin-btn--sm" data-cast-screen="' + esc(match.dbId) + '" data-is-featured="' + (isFeatured ? '1' : '0') + '">' + (isFeatured ? '大屏中' : '投大屏') + '</button>' + (hasBothTeams && match.status !== 'live' && match.status !== 'finished' ? '<button type="button" class="admin-btn admin-btn--sm" data-set-live="' + esc(match.dbId) + '">开赛</button>' : '') + (hasBothTeams ? '<button type="button" class="admin-btn admin-btn--primary admin-btn--sm" data-open-score="' + esc(match.dbId) + '">录分/明细</button>' : '<button type="button" class="admin-btn admin-btn--sm" disabled title="请先在赛程拓扑中指定红蓝双方队伍">待指定双方</button>') + '</div></td></tr>';
         }).join('');
       } else {
         html += '<tr><td colspan="8" class="text-center py-8 text-xs text-[#7e98b8]">当前筛选条件下没有比赛</td></tr>';
@@ -815,6 +826,26 @@
       container.querySelector('#scoring-date-filter')?.addEventListener('change', event => { filters.date = event.target.value; render(ctx); });
       container.querySelector('#scoring-status-filter')?.addEventListener('change', event => { filters.status = event.target.value; render(ctx); });
       container.querySelector('#scoring-refresh-btn')?.addEventListener('click', () => render(ctx));
+      container.querySelector('#scoring-clear-featured-btn')?.addEventListener('click', async () => {
+        try {
+          await api.setFeaturedMatch(ctx.eventId, null);
+          window.AdminApp.toast('已取消大屏锁定，大屏将自动跟随进行中场次', 'info');
+          render(ctx);
+        } catch (error) {
+          window.AdminApp.toast(error.message, 'error');
+        }
+      });
+      container.querySelectorAll('[data-cast-screen]').forEach(button => button.addEventListener('click', async () => {
+        const matchDbId = Number(button.dataset.castScreen);
+        const already = button.dataset.isFeatured === '1';
+        try {
+          await api.setFeaturedMatch(ctx.eventId, already ? null : matchDbId);
+          window.AdminApp.toast(already ? '已取消大屏锁定' : '已将该场投放到 /leadboard 大屏', 'success');
+          render(ctx);
+        } catch (error) {
+          window.AdminApp.toast(error.message, 'error');
+        }
+      }));
       container.querySelectorAll('[data-set-live]').forEach(button => button.addEventListener('click', async () => {
         try { await api.updateMatchStatus(Number(button.dataset.setLive), 'live'); window.AdminApp.toast('已切换为进行中状态', 'success'); render(ctx); }
         catch (error) { window.AdminApp.toast(error.message, 'error'); }

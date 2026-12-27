@@ -11,7 +11,7 @@ import {
 } from './auth.js';
 import {
   STATS_GROUPS, computeDataVersion, buildPublicSnapshot, buildStandings, buildTeamStats,
-  buildBracket, buildSchedule, advanceKoFromStandings, advanceKoFromMatch, generateSwissRound, recomputeAndCache,
+  buildBracket, buildSchedule, buildLeadboard, advanceKoFromStandings, advanceKoFromMatch, generateSwissRound, recomputeAndCache,
   getEventScoringConfig, normalizeScoringConfig, computeGameSide, rollupMatchFromGames, recalculateEventGames, boMaxGames
 } from './calculator.js';
 
@@ -75,7 +75,9 @@ function eventForResponse(event) {
   if (!event) return null;
   return { id: Number(event.id), season: event.season, zone: event.zone, name: event.name, venue: event.venue,
     timezone: event.timezone, status: event.status, ruleVersion: event.scoring_rule_version,
-    scoringRuleVersion: event.scoring_rule_version, createdAt: event.created_at, updatedAt: event.updated_at };
+    scoringRuleVersion: event.scoring_rule_version,
+    featuredMatchId: event.featured_match_id ? Number(event.featured_match_id) : null,
+    createdAt: event.created_at, updatedAt: event.updated_at };
 }
 
 function resolveEventId(value) { const id = Number(value); return Number.isInteger(id) && id > 0 ? id : null; }
@@ -376,6 +378,7 @@ function safePath(baseDir, requestPath) {
 function fallbackAdminHtml() { return '<!doctype html><html><head><meta charset="utf-8"><title>PnX Admin</title></head><body><main id="admin-root">PnX admin</main></body></html>'; }
 function serveStatic(res, pathname) {
   if (pathname === '/admin' || pathname === '/admin/' || (pathname.startsWith('/admin/') && !path.extname(pathname))) { const file = path.join(publicDir, 'admin.html'); return fs.existsSync(file) ? serveFile(res, file) : send(res, 200, fallbackAdminHtml(), { 'content-type': 'text/html; charset=utf-8' }); }
+  if (pathname === '/leadboard' || pathname === '/leadboard/' || (pathname.startsWith('/leadboard/') && !path.extname(pathname))) { const file = path.join(publicDir, 'leadboard.html'); return fs.existsSync(file) ? serveFile(res, file) : send(res, 404, { error: 'leadboard not found' }); }
   if (pathname === '/uploads' || pathname.startsWith('/uploads/')) { const target = safePath(uploadsDir, pathname === '/uploads' ? '' : pathname.slice('/uploads/'.length)); return target ? serveFile(res, target) : send(res, 403, { error: 'forbidden' }); }
   const relative = pathname === '/' || pathname === '/index.html' ? 'index.html' : pathname.replace(/^\/+/, ''); let target = safePath(publicDir, relative); if (!target) return send(res, 403, { error: 'forbidden' });
   if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) { if (!path.extname(relative)) target = path.join(publicDir, 'index.html'); else return send(res, 404, { error: 'not found' }); } return serveFile(res, target);
@@ -396,7 +399,9 @@ async function handle(req, res) {
   const isAdminRoute = pathname.startsWith('/api/admin/'); const user = isAdminRoute ? getSessionUser(req) : null; if (isAdminRoute && !user) return send(res, 401, { error: 'unauthorized' });
 
   if (req.method === 'GET' && pathname === '/api/public/bootstrap') { const events = publicEventList(); const requested = resolveEventId(url.searchParams.get('eventId')); return send(res, 200, { events, defaultEventId: requested && events.some((event) => event.id === requested) ? requested : events[0]?.id || null, serverTime: now() }); }
-  let m = pathname.match(/^\/api\/public\/events\/(\d+)\/snapshot$/); if (req.method === 'GET' && m) { const snapshot = buildPublicSnapshot(Number(m[1])); return snapshot ? send(res, 200, snapshot) : send(res, 404, { error: 'event not found' }); }
+  if (req.method === 'GET' && pathname === '/api/public/leadboard') { const eventId = resolveEventId(url.searchParams.get('eventId')); const data = buildLeadboard(eventId, url.searchParams.get('match')); return data ? send(res, 200, data) : send(res, 404, { error: 'event not found' }); }
+  let m = pathname.match(/^\/api\/public\/events\/(\d+)\/leadboard$/); if (req.method === 'GET' && m) { const data = buildLeadboard(Number(m[1]), url.searchParams.get('match')); return data ? send(res, 200, data) : send(res, 404, { error: 'event not found' }); }
+  m = pathname.match(/^\/api\/public\/events\/(\d+)\/snapshot$/); if (req.method === 'GET' && m) { const snapshot = buildPublicSnapshot(Number(m[1])); return snapshot ? send(res, 200, snapshot) : send(res, 404, { error: 'event not found' }); }
   m = pathname.match(/^\/api\/public\/events\/(\d+)\/bracket$/); if (req.method === 'GET' && m) { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, { eventId, version: computeDataVersion(eventId), calculatedAt: now(), ...buildBracket(eventId, String(url.searchParams.get('stage') || 'SWISS').toUpperCase()) }); }
   m = pathname.match(/^\/api\/public\/events\/(\d+)\/schedule$/); if (req.method === 'GET' && m) { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, { eventId, version: computeDataVersion(eventId), calculatedAt: now(), matches: buildSchedule(eventId, url.searchParams.get('date')) }); }
   m = pathname.match(/^\/api\/public\/events\/(\d+)\/standings$/); if (req.method === 'GET' && m) { const eventId = Number(m[1]); requireEvent(eventId); return send(res, 200, { eventId, version: computeDataVersion(eventId), calculatedAt: now(), standings: buildStandings(eventId) }); }
@@ -422,6 +427,23 @@ async function handle(req, res) {
     const summary = { totalMatches: matches.length, finishedMatches: matches.filter((row) => row.status === 'finished').length, liveMatches: matches.filter((row) => row.status === 'live').length, pendingReviewMatches: matches.filter((row) => row.status === 'pending_review').length, upcomingMatches: matches.filter((row) => row.status === 'upcoming').length, totalTeams: q("SELECT id FROM teams WHERE event_id=? AND status='active'", [eventId]).length, activeOverrides: Number(one('SELECT COUNT(*) AS count FROM overrides WHERE event_id=? AND deleted_at IS NULL', [eventId]).count) };
     const stageProgress = q('SELECT stage_code,name FROM stages WHERE event_id=? ORDER BY order_no', [eventId]).map((stage) => { const rows = matches.filter((row) => row.stage_code === stage.stage_code); return { stageCode: stage.stage_code, name: stage.name, total: rows.length, finished: rows.filter((row) => row.status === 'finished').length, live: rows.filter((row) => row.status === 'live').length, pendingReview: rows.filter((row) => row.status === 'pending_review').length }; });
     return send(res, 200, { event: eventForResponse(event), version: computeDataVersion(eventId), calculatedAt: now(), summary, stageProgress, liveAndReviewMatches: matches.filter((row) => ['live', 'pending_review'].includes(row.status)).map(adminMatchResponse), topStandings: buildStandings(eventId).slice(0, 8), recentAudits: q('SELECT * FROM audit_log WHERE event_id=? ORDER BY id DESC LIMIT 20', [eventId]) });
+  }
+
+  m = pathname.match(/^\/api\/admin\/events\/(\d+)\/featured-match$/);
+  if (m && req.method === 'PUT') {
+    const eventId = Number(m[1]);
+    const ev = requireEvent(eventId);
+    const body = await readJson(req);
+    let nextMatchId = null;
+    if (body.matchId !== null && body.matchId !== undefined && body.matchId !== '') {
+      nextMatchId = resolveMatchId(body.matchId, eventId);
+      if (!nextMatchId) return send(res, 404, { error: 'match not found in event' });
+    }
+    const before = { featuredMatchId: ev.featured_match_id ? Number(ev.featured_match_id) : null };
+    run('UPDATE events SET featured_match_id=?, updated_at=CURRENT_TIMESTAMP WHERE id=?', [nextMatchId, eventId]);
+    invalidate(eventId);
+    audit('update', 'featured_match', eventId, before, { featuredMatchId: nextMatchId }, user.username, String(body.reason || (nextMatchId ? `pin match ${nextMatchId} to leadboard` : 'clear leadboard featured match')), eventId);
+    return send(res, 200, { ok: true, featuredMatchId: nextMatchId, version: computeDataVersion(eventId) });
   }
 
   m = pathname.match(/^\/api\/admin\/events\/(\d+)\/scoring-config$/);

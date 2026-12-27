@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS events (
   status TEXT NOT NULL DEFAULT 'draft',
   scoring_rule_version TEXT NOT NULL DEFAULT 'swiss-v1',
   scoring_config_json TEXT NOT NULL DEFAULT '{}',
+  featured_match_id INTEGER,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

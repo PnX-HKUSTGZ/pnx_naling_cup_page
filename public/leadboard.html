@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>实时比分大屏 · hkustgz PnX 校内赛赛程系统</title>
+  <link rel="icon" type="image/jpeg" href="/assets/favicon.jpg" />
+  <link rel="shortcut icon" type="image/jpeg" href="/assets/favicon.jpg" />
+  <link rel="apple-touch-icon" href="/assets/favicon.jpg" />
+  <link rel="stylesheet" href="/styles/base.css" />
+  <link rel="stylesheet" href="/styles/team-card.css" />
+  <link rel="stylesheet" href="/styles/leadboard.css?v=1" />
+</head>
+<body class="lb-body">
+
+  <!-- 赛场氛围背景层 -->
+  <div class="arena-bg-layer" aria-hidden="true">
+    <img src="/assets/PNX University Robotics Championship.png" alt="" onerror="this.style.display='none';" />
+  </div>
+  <div class="arena-bg-vignette lb-vignette" aria-hidden="true"></div>
+
+  <!-- 顶部隐藏导播控制条（默认隐藏，鼠标移至顶部或按 M 呼出） -->
+  <div id="lb-control-bar" class="lb-control-bar" aria-label="大屏场次控制">
+    <div class="lb-control-inner">
+      <div class="lb-control-group">
+        <span class="lb-control-label">切换场次</span>
+        <select id="lb-match-select" class="lb-select" aria-label="选择场次"></select>
+        <button type="button" id="lb-auto-btn" class="lb-ctrl-btn">跟随后台 / 自动</button>
+      </div>
+      <div class="lb-control-group">
+        <span id="lb-mode-hint" class="lb-mode-hint"></span>
+        <button type="button" id="lb-fullscreen-btn" class="lb-ctrl-btn">全屏 (F)</button>
+        <a href="/" class="lb-ctrl-btn">赛程页 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 大屏主舞台（100vh 三段式布局） -->
+  <main id="lb-stage" class="lb-stage">
+    <!-- 1. 顶栏 -->
+    <header class="lb-header">
+      <div class="lb-brand">
+        <img src="/assets/favicon.jpg" alt="PnX" class="lb-brand-icon" />
+        <div class="lb-brand-text">
+          <div id="lb-event-sub" class="lb-event-sub">HKUST(GZ) PnX</div>
+          <div id="lb-event-title" class="lb-event-title">校内赛实时比分</div>
+        </div>
+      </div>
+
+      <div class="lb-match-meta">
+        <span id="lb-match-code" class="lb-match-code">—</span>
+        <span class="lb-meta-sep" aria-hidden="true">·</span>
+        <span id="lb-stage-name" class="lb-stage-name">加载中</span>
+        <span id="lb-bo-pill" class="lb-bo-pill">BO1</span>
+      </div>
+
+      <div class="lb-status-wrap">
+        <span id="lb-status-pill" class="lb-status-pill is-upcoming">未开始</span>
+        <span id="lb-sync-dot" class="lb-sync-dot is-ok" title="实时同步中" aria-label="实时同步状态"></span>
+      </div>
+    </header>
+
+    <!-- 2. 主比分板（红方 vs 大比分 vs 蓝方） -->
+    <section id="lb-hero" class="lb-hero" aria-label="大比分"></section>
+
+    <!-- 3. 每局小分区（按 BO1–BO5 自适应） -->
+    <section id="lb-games" class="lb-games" aria-label="每局小分"></section>
+  </main>
+
+  <!-- 左下角极简提示水印（点击也可呼出控制条） -->
+  <button type="button" id="lb-corner-trigger" class="lb-corner-trigger" title="点击或按 M 打开场次切换栏">
+    <span>HKUST(GZ) PnX · 实时大屏</span>
+    <span class="lb-corner-key">M 切场 / F 全屏</span>
+  </button>
+
+  <script src="/scripts/team-card.js?v=6"></script>
+  <script src="/scripts/leadboard.js?v=1"></script>
+</body>
+</html>

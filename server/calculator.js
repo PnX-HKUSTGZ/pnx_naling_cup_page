@@ -814,6 +814,229 @@ export function buildSchedule(eventId, dateKey) {
   return rows.map((row) => publicMatch(row, teams, days));
 }
 
+export function buildLeadboard(eventId, requestedMatchRef = null) {
+  let ev = eventId ? eventRow(eventId) : null;
+  if (!ev) ev = one('SELECT * FROM events ORDER BY season DESC, id DESC LIMIT 1');
+  if (!ev) return null;
+  const numericEventId = Number(ev.id);
+  const teamsById = mapTeams(numericEventId).byDbId;
+  const days = dayMap(numericEventId);
+  const rows = canonicalMatchRows(numericEventId);
+  const levels = q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no,id', [numericEventId]);
+  const levelByOrder = new Map(levels.map((lv) => [Number(lv.order_no), String(lv.code)]));
+  const scoringConfig = getEventScoringConfig(numericEventId);
+
+  const latestGameUpdateByMatch = new Map(
+    q(`SELECT g.match_id, MAX(g.updated_at) AS last_upd
+       FROM match_games g
+       JOIN matches m ON m.id=g.match_id
+       WHERE m.event_id=?
+       GROUP BY g.match_id`, [numericEventId]).map((r) => [Number(r.match_id), String(r.last_upd || '')])
+  );
+
+  let mode = 'standby';
+  let chosen = null;
+  const ref = requestedMatchRef !== null && requestedMatchRef !== undefined ? String(requestedMatchRef).trim() : '';
+  if (ref) {
+    if (/^\d+$/.test(ref)) chosen = rows.find((r) => Number(r.id) === Number(ref)) || null;
+    if (!chosen) chosen = rows.find((r) => String(r.match_code || '').toUpperCase() === ref.toUpperCase()) || null;
+    if (chosen) mode = 'url_pinned';
+  }
+  if (!chosen && ev.featured_match_id) {
+    chosen = rows.find((r) => Number(r.id) === Number(ev.featured_match_id)) || null;
+    if (chosen) mode = 'admin_featured';
+  }
+  if (!chosen) {
+    const liveMatches = rows.filter((r) => r.status === 'live');
+    if (liveMatches.length) {
+      liveMatches.sort((a, b) => (latestGameUpdateByMatch.get(Number(b.id)) || '').localeCompare(latestGameUpdateByMatch.get(Number(a.id)) || '') || Number(b.id) - Number(a.id));
+      chosen = liveMatches[0];
+      mode = 'auto_live';
+    }
+  }
+  if (!chosen) {
+    const activeScored = rows.filter((r) => r.status === 'pending_review' || r.status === 'finished');
+    if (activeScored.length) {
+      activeScored.sort((a, b) => (latestGameUpdateByMatch.get(Number(b.id)) || '').localeCompare(latestGameUpdateByMatch.get(Number(a.id)) || '') || Number(b.id) - Number(a.id));
+      chosen = activeScored[0];
+      mode = 'auto_latest';
+    }
+  }
+  if (!chosen) {
+    chosen = rows.find((r) => r.status === 'upcoming' && r.red_team_id && r.blue_team_id) || rows[0] || null;
+    if (chosen) mode = 'auto_upcoming';
+  }
+
+  const formatTeam = (teamId, placeholder) => {
+    const t = teamId ? teamsById.get(Number(teamId)) : null;
+    if (!t) return { dbId: null, teamKey: null, name: placeholder || '待定', shortName: placeholder || '待定', code: 'TBD', logo: '', color: '#64748b' };
+    return {
+      dbId: Number(t.id),
+      teamKey: t.team_key,
+      name: t.name,
+      shortName: t.short_name || t.name,
+      code: t.code,
+      logo: t.logo_url || '',
+      color: t.color || '#64748b'
+    };
+  };
+
+  let matchPayload = null;
+  let gamesPayload = [];
+
+  if (chosen) {
+    const maxGames = boMaxGames(chosen.bo_format || chosen.format || 'BO1');
+    const winsNeeded = Math.floor(maxGames / 2) + 1;
+    const gameRows = q('SELECT * FROM match_games WHERE match_id=? ORDER BY game_no', [Number(chosen.id)]);
+    const exchangeRows = q('SELECT * FROM match_game_exchanges WHERE match_id=? ORDER BY game_id,side,zone,level_order,ore_type', [Number(chosen.id)]);
+    const gameByNo = new Map(gameRows.map((g) => [Number(g.game_no), g]));
+
+    const buildPublicGameSide = (g, side) => {
+      const p = side === 'red' ? 'red_' : 'blue_';
+      const optNum = (v) => (v === null || v === undefined ? null : Number(v));
+      const entries = exchangeRows
+        .filter((e) => Number(e.game_id) === Number(g.id) && e.side === side)
+        .map((e) => ({ zone: e.zone, levelCode: e.level_code || '', oreType: e.ore_type, quantity: Number(e.quantity || 0) }));
+      const calc = computeGameSide({
+        useSimple: Boolean(g[`${p}use_simple`]),
+        yellowCards: Number(g[`${p}yellow_cards`] || 0),
+        redCard: Boolean(g[`${p}red_card`]),
+        weightKg: optNum(g[`${p}weight_kg`]),
+        lengthMm: optNum(g[`${p}length_mm`]),
+        widthMm: optNum(g[`${p}width_mm`]),
+        heightMm: optNum(g[`${p}height_mm`]),
+        maxDimMm: optNum(g[`${p}max_dim_mm`]),
+        specPenaltyPct: Number(g[`${p}spec_penalty_pct`] || 0),
+        manualAdjust: Number(g[`${p}manual_adjust`] || 0),
+        entries
+      }, levels, scoringConfig);
+      return {
+        simpleScore: calc.simpleScore,
+        visionScore: calc.visionScore,
+        stepScore: calc.stepScore,
+        pegScore: calc.pegScore,
+        rawScore: calc.rawScore,
+        finalScore: calc.finalScore,
+        visionMaxLevel: calc.visionMaxLevel,
+        visionMaxCode: calc.visionMaxLevel > 0 ? (levelByOrder.get(calc.visionMaxLevel) || `L${calc.visionMaxLevel}`) : '',
+        yellowCards: calc.yellowCards,
+        redCard: calc.redCard,
+        forfeited: calc.forfeited,
+        specPenaltyPct: calc.specPenaltyPct,
+        yellowPenaltyPct: calc.yellowPenaltyPct,
+        totalPenaltyPct: calc.totalPenaltyPct,
+        manualAdjust: calc.manualAdjust
+      };
+    };
+
+    let redMaxLv = 0;
+    let blueMaxLv = 0;
+    let redTotalYellow = 0;
+    let blueTotalYellow = 0;
+    let redAnyForfeit = false;
+    let blueAnyForfeit = false;
+
+    for (let no = 1; no <= maxGames; no += 1) {
+      const g = gameByNo.get(no);
+      if (!g) {
+        gamesPayload.push({ gameNo: no, status: 'upcoming', winnerSide: null, saved: false, red: null, blue: null });
+      } else {
+        const redSide = buildPublicGameSide(g, 'red');
+        const blueSide = buildPublicGameSide(g, 'blue');
+        if (redSide.visionMaxLevel > redMaxLv) redMaxLv = redSide.visionMaxLevel;
+        if (blueSide.visionMaxLevel > blueMaxLv) blueMaxLv = blueSide.visionMaxLevel;
+        redTotalYellow += redSide.yellowCards;
+        blueTotalYellow += blueSide.yellowCards;
+        if (redSide.forfeited) redAnyForfeit = true;
+        if (blueSide.forfeited) blueAnyForfeit = true;
+        gamesPayload.push({
+          gameNo: no,
+          status: g.status,
+          winnerSide: g.winner_side || null,
+          saved: true,
+          updatedAt: g.updated_at,
+          red: redSide,
+          blue: blueSide
+        });
+      }
+    }
+
+    const hasResult = chosen.result_id !== null && chosen.result_id !== undefined;
+    const redScore = hasResult ? Number(chosen.red_score || 0) : (chosen.status === 'live' ? 0 : null);
+    const blueScore = hasResult ? Number(chosen.blue_score || 0) : (chosen.status === 'live' ? 0 : null);
+    let winnerSide = null;
+    if (chosen.status === 'finished' && redScore !== null && blueScore !== null) {
+      if (redScore > blueScore) winnerSide = 'red';
+      else if (blueScore > redScore) winnerSide = 'blue';
+      else winnerSide = 'draw';
+    }
+    const day = days.get(chosen.date_key);
+    matchPayload = {
+      dbId: Number(chosen.id),
+      matchCode: chosen.match_code,
+      stageCode: chosen.stage_code,
+      stageName: stageDisplayName(chosen.stage_code, chosen.round_no, chosen.match_code),
+      dateKey: chosen.date_key || '',
+      dateLabel: displayDate(day),
+      timeSlot: chosen.time_slot || '',
+      boFormat: chosen.bo_format || chosen.format || 'BO1',
+      maxGames,
+      winsNeeded,
+      status: chosen.status,
+      redScore,
+      blueScore,
+      winnerSide,
+      red: {
+        ...formatTeam(chosen.red_team_id, chosen.red_placeholder),
+        visionMaxCode: redMaxLv > 0 ? (levelByOrder.get(redMaxLv) || `L${redMaxLv}`) : '',
+        totalYellowCards: redTotalYellow,
+        anyForfeit: redAnyForfeit
+      },
+      blue: {
+        ...formatTeam(chosen.blue_team_id, chosen.blue_placeholder),
+        visionMaxCode: blueMaxLv > 0 ? (levelByOrder.get(blueMaxLv) || `L${blueMaxLv}`) : '',
+        totalYellowCards: blueTotalYellow,
+        anyForfeit: blueAnyForfeit
+      }
+    };
+  }
+
+  const matchList = rows.map((r) => {
+    const red = r.red_team_id ? teamsById.get(Number(r.red_team_id)) : null;
+    const blue = r.blue_team_id ? teamsById.get(Number(r.blue_team_id)) : null;
+    return {
+      dbId: Number(r.id),
+      matchCode: r.match_code,
+      stageCode: r.stage_code,
+      dateKey: r.date_key || '',
+      timeSlot: r.time_slot || '',
+      boFormat: r.bo_format || r.format || 'BO1',
+      status: r.status,
+      redName: red?.name || r.red_placeholder || '待定',
+      blueName: blue?.name || r.blue_placeholder || '待定',
+      redScore: r.result_id ? Number(r.red_score || 0) : null,
+      blueScore: r.result_id ? Number(r.blue_score || 0) : null,
+      hasBothTeams: Boolean(r.red_team_id && r.blue_team_id)
+    };
+  });
+
+  return {
+    event: {
+      id: numericEventId,
+      season: ev.season,
+      zone: ev.zone,
+      name: ev.name,
+      featuredMatchId: ev.featured_match_id ? Number(ev.featured_match_id) : null
+    },
+    version: computeDataVersion(numericEventId),
+    serverTime: now(),
+    mode,
+    match: matchPayload,
+    games: gamesPayload,
+    matchList
+  };
+}
+
 export function computeDataVersion(eventId) {
   const numericEventId = Number(eventId);
   const payload = {

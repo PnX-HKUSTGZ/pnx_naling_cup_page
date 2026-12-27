@@ -87,6 +87,7 @@
     createEvent: (body) => request('/api/admin/events', { method: 'POST', body }),
     updateEvent: (id, body) => request(`/api/admin/events/${id}`, { method: 'PATCH', body }),
     getDashboard: (eventId) => request(`/api/admin/events/${eventId}/dashboard`),
+    setFeaturedMatch: (eventId, matchId) => request(`/api/admin/events/${eventId}/featured-match`, { method: 'PUT', body: { matchId } }),
     getScoringConfig: (eventId) => request(`/api/admin/events/${eventId}/scoring-config`),
     saveScoringConfig: (eventId, body) => request(`/api/admin/events/${eventId}/scoring-config`, { method: 'PUT', body }),
     recompute: (eventId) => request('/api/admin/recompute', { method: 'POST', body: { eventId } }),

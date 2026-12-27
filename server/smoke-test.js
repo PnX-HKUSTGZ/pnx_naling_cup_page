@@ -469,6 +469,21 @@ try {
   assert(changed.user.usingDefaultPassword === false, 'password change failed');
   const adminPage = await rawRequest('/admin');
   assert(adminPage.response.status === 200 && String(adminPage.body).includes('<html'), 'admin route failed');
+  const leadboardPage = await rawRequest('/leadboard');
+  assert(leadboardPage.response.status === 200 && String(leadboardPage.body).includes('lb-stage'), 'public /leadboard route failed');
+  const leadboardAuto = await request('/api/public/leadboard');
+  assert(leadboardAuto.match && Array.isArray(leadboardAuto.games) && Array.isArray(leadboardAuto.matchList), 'public /api/public/leadboard failed');
+  const pinnedRes = await request(`/api/admin/events/${eventId}/featured-match`, {
+    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ matchId: r1m2.matchId })
+  });
+  assert(pinnedRes.ok && pinnedRes.featuredMatchId === r1m2.matchId, 'set featured match failed');
+  const leadboardFeatured = await request(`/api/public/events/${eventId}/leadboard`);
+  assert(leadboardFeatured.mode === 'admin_featured' && leadboardFeatured.match.dbId === r1m2.matchId && leadboardFeatured.games.length === 3, 'admin_featured leadboard mismatch');
+  const leadboardUrlPin = await request(`/api/public/leadboard?match=TR-01`);
+  assert(leadboardUrlPin.mode === 'url_pinned' && leadboardUrlPin.match.matchCode === 'TR-01', 'url_pinned leadboard mismatch');
+  await request(`/api/admin/events/${eventId}/featured-match`, {
+    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ matchId: null })
+  });
   const traversal = await rawRequest('/uploads/../server/db.js');
   assert([403, 404].includes(traversal.response.status), 'traversal not rejected');
 

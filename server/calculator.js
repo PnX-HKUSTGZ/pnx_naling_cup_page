@@ -102,7 +102,7 @@ function officialSwissRows(eventId) {
             FROM matches m
             JOIN stages s ON s.id=m.stage_id AND s.stage_code='SWISS'
             JOIN match_results r ON r.match_id=m.id AND r.is_canonical=1 AND r.result_status='official'
-            WHERE m.event_id=?
+            WHERE m.event_id=? AND m.status='finished'
             ORDER BY m.round_no, m.match_no, m.id`, [Number(eventId)]);
 }
 
@@ -112,7 +112,7 @@ function allOfficialStats(eventId) {
             JOIN matches m ON m.id=mts.match_id
             JOIN stages s ON s.id=m.stage_id
             JOIN match_results r ON r.match_id=m.id AND r.is_canonical=1 AND r.result_status='official'
-            WHERE m.event_id=? AND s.stage_code<>'TRAINING'`, [Number(eventId)]);
+            WHERE m.event_id=? AND m.status='finished' AND s.stage_code<>'TRAINING'`, [Number(eventId)]);
 }
 
 export const ORE_TYPES = ['golf', 'sandbag', 'energy'];
@@ -329,13 +329,13 @@ function gameStatsRowsByTeam(eventId) {
                    FROM match_games g
                    JOIN matches m ON m.id=g.match_id
                    JOIN stages s ON s.id=m.stage_id
-                   WHERE m.event_id=? AND s.stage_code<>'TRAINING' AND g.result_status='official'`, [Number(eventId)]);
+                   WHERE m.event_id=? AND s.stage_code<>'TRAINING' AND m.status='finished' AND g.status='finished' AND g.result_status='official'`, [Number(eventId)]);
   if (!games.length) return { map: new Map(), matchIdsWithGames: new Set() };
   const exchanges = q(`SELECT e.* FROM match_game_exchanges e
                        JOIN match_games g ON g.id=e.game_id
                        JOIN matches m ON m.id=e.match_id
                        JOIN stages s ON s.id=m.stage_id
-                       WHERE m.event_id=? AND s.stage_code<>'TRAINING' AND g.result_status='official'`, [Number(eventId)]);
+                       WHERE m.event_id=? AND s.stage_code<>'TRAINING' AND m.status='finished' AND g.status='finished' AND g.result_status='official'`, [Number(eventId)]);
   const exByGameSide = new Map();
   for (const ex of exchanges) {
     const k = `${ex.game_id}|${ex.side}`;
@@ -438,7 +438,7 @@ export function buildStandings(eventId) {
                            FROM match_games g
                            JOIN matches m ON m.id=g.match_id
                            JOIN stages s ON s.id=m.stage_id AND s.stage_code='SWISS'
-                           WHERE m.event_id=? AND g.result_status='official'
+                           WHERE m.event_id=? AND m.status='finished' AND g.status='finished' AND g.result_status='official'
                            GROUP BY g.match_id`, [numericEventId]);
   for (const row of gameScoreRows) {
     officialGamesByMatch.set(Number(row.match_id), {
@@ -1178,7 +1178,7 @@ export function rollupMatchFromGames(matchId, operator = 'admin', reason = '') {
     } else {
       gamesLabel.push(`${prefix}${g.red_final_score}:${g.blue_final_score}`);
     }
-    if (g.status === 'finished' || g.result_status === 'official') {
+    if (g.status === 'finished') {
       if (g.winner_side === 'red') redScore += 1;
       else if (g.winner_side === 'blue') blueScore += 1;
     }
@@ -1186,7 +1186,7 @@ export function rollupMatchFromGames(matchId, operator = 'admin', reason = '') {
 
   const hasLive = games.some((g) => g.status === 'live' || g.result_status === 'live_preview');
   const hasReview = games.some((g) => g.status === 'pending_review' || g.result_status === 'pending_review');
-  const officialCount = games.filter((g) => g.result_status === 'official' && g.status === 'finished').length;
+  const officialCount = games.filter((g) => g.status === 'finished').length;
   const winsNeeded = Math.floor(maxGames / 2) + 1;
 
   let status = 'upcoming';

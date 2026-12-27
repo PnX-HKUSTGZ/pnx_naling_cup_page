@@ -312,6 +312,9 @@ try {
   assert(bo3G3.match.result.redScore === 2 && bo3G3.match.result.blueScore === 1 && bo3G3.match.status === 'finished' && bo3G3.match.result.resultStatus === 'official', 'BO3 rollup mismatch');
   const deleteG3 = await request(`/api/admin/matches/${r1m2.matchId}/games/3?reason=retest`, { method: 'DELETE', headers: jsonHeaders(token) });
   assert(deleteG3.match.result.redScore === 1 && deleteG3.match.result.blueScore === 1 && deleteG3.match.status === 'live', 'BO3 delete must roll back to live 1:1');
+  const afterUnfinishedBo3 = await request(`/api/public/events/${eventId}/snapshot`);
+  assert(afterUnfinishedBo3.TEAM_STATS[r1m2.redTeamKey].maxSingleScore === null && afterUnfinishedBo3.TEAM_STATS[r1m2.blueTeamKey].maxSingleScore === null, 'unfinished match must not enter TEAM_STATS');
+  assert(teamFromSnapshot(afterUnfinishedBo3, r1m2.redTeamKey).points === 0 && teamFromSnapshot(afterUnfinishedBo3, r1m2.blueTeamKey).points === 0, 'unfinished match must not enter standings');
   const bo3Audits = (await request(`/api/admin/matches/${r1m2.matchId}/games`, { headers: jsonHeaders(token) })).audits.filter((audit) => audit.entity_type === 'match_game' && Number(audit.entity_id) === Number(r1m2.matchId));
   assert(bo3Audits.some((audit) => audit.action === 'create') && bo3Audits.some((audit) => audit.action === 'update') && bo3Audits.some((audit) => audit.action === 'delete'), 'match_game create/update/delete audits missing');
   assert(bo3Audits.every((audit) => Object.prototype.hasOwnProperty.call(audit, 'before_json') && Object.prototype.hasOwnProperty.call(audit, 'after_json')), 'match_game audit before/after fields missing');

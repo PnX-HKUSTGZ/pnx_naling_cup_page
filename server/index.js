@@ -432,9 +432,8 @@ async function handle(req, res) {
     if (gameNo > maxGames) return send(res, 400, { error: `gameNo ${gameNo} exceeds ${match.bo_format} (max ${maxGames})` });
     const body = await readJson(req);
     const status = String(body.status || 'finished');
-    const resultStatus = String(body.resultStatus || (status === 'finished' ? 'official' : status === 'live' ? 'live_preview' : status === 'pending_review' ? 'pending_review' : 'draft'));
     if (!['upcoming', 'live', 'pending_review', 'finished'].includes(status)) return send(res, 400, { error: 'invalid game status' });
-    if (!['draft', 'live_preview', 'pending_review', 'official'].includes(resultStatus)) return send(res, 400, { error: 'invalid game resultStatus' });
+    const resultStatus = status === 'finished' ? 'official' : status === 'live' ? 'live_preview' : status === 'pending_review' ? 'pending_review' : 'draft';
     const reason = String(body.reason || '');
     const levels = q('SELECT * FROM levels WHERE event_id=? AND active=1 ORDER BY order_no,id', [match.event_id]);
     const scoringConfig = getEventScoringConfig(match.event_id);

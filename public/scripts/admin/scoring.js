@@ -349,7 +349,6 @@
       ctx: ctx,
       onSaved: onSaved
     };
-    if (!state.games.some(game => Number(game.gameNo) === state.currentNo) && state.games.length) state.currentNo = Number(state.games[state.games.length - 1].gameNo);
     const body = window.AdminApp.openModal({ title: (state.latestMatch.matchCode || state.latestMatch.id) + ' · ' + (state.latestMatch.stageCode || '') + ' · ' + (state.latestMatch.boFormat || 'BO1'), badge: STATUS_TEXT[state.latestMatch.status] || state.latestMatch.status, badgeClass: 'admin-badge is-' + (state.latestMatch.status || 'upcoming'), maxWidth: 'max-w-6xl', html: renderModalHtml(state) });
     if (!body) return;
     bindModal(body, state, onSaved);

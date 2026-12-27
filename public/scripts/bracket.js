@@ -91,7 +91,7 @@
     let bodyHtml = '';
 
     if (node.slots) {
-      bodyHtml = `<div class="space-y-1.5">
+      bodyHtml = `<div class="scut-panel-slots">
         ${node.slots.map(s => buildResultSlotHtml(s, node.id)).join('')}
       </div>`;
     } else {
@@ -128,7 +128,7 @@
         `;
       })() : '';
 
-      bodyHtml = `<div class="space-y-2">${rowsHtml}${byeHtml}</div>`;
+      bodyHtml = `<div class="scut-panel-rows">${rowsHtml}${byeHtml}</div>`;
     }
 
     return `

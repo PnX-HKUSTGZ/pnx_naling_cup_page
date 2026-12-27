@@ -20,7 +20,7 @@
   <!-- 4. 赛程表日期切换栏、右侧自定义滚动条与图四风格的对称渐变赛程条；启用时机：切换到「赛程表」视图时生效。 -->
   <link rel="stylesheet" href="./styles/schedule.css" />
   <!-- 5. 树状赛程表画布、分组面板、斜切槽位、SVG 贝塞尔连线与缩放坞；启用时机：默认及切换到「树状赛程表」视图时生效。 -->
-  <link rel="stylesheet" href="./styles/bracket.css" />
+  <link rel="stylesheet" href="./styles/bracket.css?v=6" />
   <!-- 6. 队伍关键数据榜单的横向多指标对比表、两级表头与金色榜首行；启用时机：切换到「关键数据榜单」视图时生效。 -->
   <link rel="stylesheet" href="./styles/stats.css" />
   <!-- 7. 队伍积分榜的深蓝数据表、吸顶表头、金色榜首行与横向滚动；启用时机：切换到「队伍积分榜」视图时生效。 -->
@@ -370,24 +370,24 @@
 
   <!-- 模块化脚本按依赖顺序加载（挂载到 window.ScheduleApp） -->
   <!-- 0. 公开前台 API 客户端；启用时机：最先加载，供 data.js/app.js 拉取真实数据。 -->
-  <script src="./scripts/api.js?v=5"></script>
+  <script src="./scripts/api.js?v=6"></script>
   <!-- 1. 静态数据兜底与实时快照注水接口；启用时机：依赖之前建立，由所有业务模块只读消费。 -->
-  <script src="./scripts/data.js?v=5"></script>
+  <script src="./scripts/data.js?v=6"></script>
   <!-- 2. 全局交互状态与画布变换状态；启用时机：依赖之前建立，由所有模块共享读写。 -->
-  <script src="./scripts/state.js?v=5"></script>
+  <script src="./scripts/state.js?v=6"></script>
   <!-- 3. 通用无边框队伍标识与统一队徽接口（胜率展示、跨页高亮/底部浮窗逻辑均已移除）；启用时机：各视图及保留的战队分析弹窗渲染队伍标识时启用。 -->
-  <script src="./scripts/team-card.js?v=5"></script>
+  <script src="./scripts/team-card.js?v=6"></script>
   <!-- 4. 树状赛程表布局、SVG 连线、流向高亮与画布平移缩放（槽位不显示胜率）；启用时机：树状赛程表视图下启用。 -->
-  <script src="./scripts/bracket.js?v=5"></script>
+  <script src="./scripts/bracket.js?v=6"></script>
   <!-- 5. 赛程表日期切换栏（三个比赛日）、图四风格赛程条渲染与自定义右侧滚动条；启用时机：赛程表视图下启用。 -->
-  <script src="./scripts/schedule.js?v=5"></script>
+  <script src="./scripts/schedule.js?v=6"></script>
   <!-- 6. 队伍积分榜（与关键数据榜单同宽同风格，不含胜率列）的渲染与表头升降序切换；启用时机：积分榜视图下启用。 -->
-  <script src="./scripts/standings.js?v=5"></script>
+  <script src="./scripts/standings.js?v=6"></script>
   <!-- 7. 队伍关键数据榜单的两级表头、指标对比表与点击指标列排序；启用时机：关键数据榜单视图下启用。 -->
-  <script src="./scripts/stats.js?v=5"></script>
+  <script src="./scripts/stats.js?v=6"></script>
   <!-- 8. 保留的战队分析弹窗控制逻辑（原比赛分析二级弹窗及赛程行点击打开逻辑已移除）；启用时机：初始化绑定弹窗关闭事件，或外部显式调用 openTeamModal() 时启用（当前无自动入口）。 -->
-  <script src="./scripts/modals.js?v=5"></script>
+  <script src="./scripts/modals.js?v=6"></script>
   <!-- 9. 应用总控与启动入口（顶部下拉、Tab/赛段切换、resize/load 监听与 init()）；启用时机：最后加载并自动启动应用。 -->
-  <script src="./scripts/app.js?v=5"></script>
+  <script src="./scripts/app.js?v=6"></script>
 </body>
 </html>

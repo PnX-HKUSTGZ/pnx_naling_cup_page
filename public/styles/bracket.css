@@ -109,6 +109,19 @@
   border-bottom: 2px solid var(--group-border);
 }
 
+/* 静态面板内行间距（不依赖 Tailwind CDN 异步注入，确保 renderBracket 首次测量 offsetHeight 精确无重叠）。 */
+.scut-panel-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scut-panel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* ============================================================
    图 5 原版比赛标号条（直接采用 match_order_bg.png 21x79px 橙金斜切点阵纹理）
    用途：每场比赛最左侧固定展示加粗纯黑比赛编号（01~30 / 31~38）。

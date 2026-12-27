@@ -634,11 +634,15 @@ function slotFor(match, side, teamsById) {
   const team = teamId ? teamsById.get(Number(teamId)) : null;
   let result = 'tbd';
   if (team) {
-    result = resultStatus === 'official'
-      ? Number(match.red_score) === Number(match.blue_score)
+    if (resultStatus === 'official') {
+      result = Number(match.red_score) === Number(match.blue_score)
         ? 'pending'
-        : (side === 'red' ? Number(match.red_score) > Number(match.blue_score) : Number(match.blue_score) > Number(match.red_score)) ? 'win' : 'loss'
-      : 'pending';
+        : (side === 'red' ? Number(match.red_score) > Number(match.blue_score) : Number(match.blue_score) > Number(match.red_score)) ? 'win' : 'loss';
+    } else if (match.status === 'live' || resultStatus === 'live_preview') {
+      result = 'live';
+    } else {
+      result = 'pending';
+    }
   }
   const placeholder = side === 'red' ? match.red_placeholder : match.blue_placeholder;
   return {

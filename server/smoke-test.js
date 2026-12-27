@@ -272,6 +272,8 @@ try {
   const duringLive = await request(`/api/public/events/${eventId}/snapshot`);
   const liveSched = duringLive.MATCHES.find((m) => m.dbId === r1m1.matchId);
   assert(liveSched.status === 'live' && liveSched.redScore === 55 && liveSched.blueScore === 44, 'live_preview score not reflected');
+  const r1LiveNode = duringLive.SWISS_FLOW_COLS.flat().find((n) => n.id === 'r1-00');
+  assert(r1LiveNode.rows[0].a.result === 'live' && r1LiveNode.rows[0].b.result === 'live', 'live match bracket slots must have live result');
   assert(summarizeStandings(afterTraining) === summarizeStandings(duringLive), 'live_preview changed standings');
   assert(JSON.stringify(afterTraining.TEAM_STATS) === JSON.stringify(duringLive.TEAM_STATS), 'live_preview changed stats');
 

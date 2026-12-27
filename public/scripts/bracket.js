@@ -26,7 +26,7 @@
 
     const scoreCls = isTbd
       ? 'is-tbd'
-      : slot.result === 'win'
+      : (slot.result === 'win' || slot.result === 'live')
         ? (side === 'red' ? 'is-win-red' : 'is-win-blue')
         : isLoss
           ? 'is-loss'

@@ -279,7 +279,7 @@
     const hasSaved = state.games.some(row => Number(row.gameNo) === Number(state.currentNo));
     let html = '<form id="score-game-form" class="space-y-4">' +
       '<div class="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><div class="admin-label">赛制</div><div class="h-9 px-3 rounded-lg bg-black/25 border border-white/10 flex items-center admin-mono text-sm font-bold text-[#60a5fa]">' + esc(state.latestMatch.boFormat || 'BO1') + '</div></div><div class="flex-1 min-w-[220px]"><div class="admin-label">小局标签页</div><div class="flex flex-wrap gap-1.5">' + renderTabs(state) + '</div></div>';
-    if (hasSaved) html += '<button type="button" id="sg-delete" class="admin-btn admin-btn--danger admin-btn--sm self-end">删除第 ' + esc(state.currentNo) + ' 局</button>';
+    if (hasSaved) html += '<button type="button" id="sg-delete" class="admin-btn admin-btn--danger admin-btn--sm self-end">清空第 ' + esc(state.currentNo) + ' 局数据</button>';
     html += '</div><div class="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div><label class="admin-label">当前小局状态</label><select id="sg-status" class="admin-select">' + statusOptions(game.status || 'upcoming') + '</select></div><div><label class="admin-label">当前结果状态</label><select id="sg-result-status" class="admin-select">' + resultOptions(game.resultStatus || 'draft') + '</select></div></div>' +
       '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">' + renderSideCard('red', game, state.levels, config, state.latestMatch) + renderSideCard('blue', game, state.levels, config, state.latestMatch) + '</div>' +
       '<div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white/[0.04] border border-white/10"><div class="text-[11.5px] ' + (state.latestMatch.stageCode === 'TRAINING' ? 'text-[#fbbf24] font-semibold' : 'text-[#7e98b8]') + '">' + (state.latestMatch.stageCode === 'TRAINING' ? '⚠ 适应性训练仅作赛程展示，不计入瑞士轮积分榜及任何 18 项关键数据指标。' : '提示：仅 official 小局会进入瑞士轮正式积分榜与 18 项关键数据榜单。') + '</div></div>' +
@@ -376,15 +376,15 @@
     }));
     const deleteButton = body.querySelector('#sg-delete');
     if (deleteButton) deleteButton.addEventListener('click', async () => {
-      const reason = (body.querySelector('#sg-reason') && body.querySelector('#sg-reason').value.trim()) || ('删除第 ' + state.currentNo + ' 局');
-      if (!window.confirm('确认删除第 ' + state.currentNo + ' 局吗？')) return;
+      const reason = (body.querySelector('#sg-reason') && body.querySelector('#sg-reason').value.trim()) || ('清空第 ' + state.currentNo + ' 局数据');
+      if (!window.confirm('确认清空第 ' + state.currentNo + ' 局已保存的数据吗？')) return;
       try {
         const response = await api.deleteMatchGame(state.latestMatch.dbId, state.currentNo, reason);
-        window.AdminApp.toast('已删除第 ' + state.currentNo + ' 局' + (response.rollup && response.rollup.status ? '，本场状态 ' + response.rollup.status : ''), 'success');
+        window.AdminApp.toast('已清空第 ' + state.currentNo + ' 局数据' + (response.rollup && response.rollup.status ? '，本场状态 ' + response.rollup.status : ''), 'success');
         if (typeof onSaved === 'function') onSaved();
         await loadMatchGames(state.latestMatch, state.ctx, state.onSaved, Math.min(state.currentNo, state.maxGames));
       } catch (error) {
-        window.AdminApp.toast('删除小局失败：' + error.message, 'error');
+        window.AdminApp.toast('清空小局数据失败：' + error.message, 'error');
       }
     });
     const cancel = body.querySelector('#sg-cancel');

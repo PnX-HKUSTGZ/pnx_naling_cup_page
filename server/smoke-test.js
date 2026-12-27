@@ -170,10 +170,11 @@ try {
   ruleScoringConfig.zones.peg.ores.energy = 100;
   await request(`/api/admin/events/${eventId}/scoring-config`, { method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ scoringConfig: ruleScoringConfig, reason: 'raw rule tests' }) });
 
-  const unUnlocked = await request(`/api/admin/matches/${tr02.dbId}/games/1`, {
-    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', resultStatus: 'official', reason: 'unlocked rule', red: gameSide({ entries: [{ zone: 'step', oreType: 'energy', quantity: 1 }, { zone: 'peg', oreType: 'energy', quantity: 1 }] }), blue: gameSide() })
+  const defaultUnlocked = await request(`/api/admin/matches/${tr02.dbId}/games/1`, {
+    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', resultStatus: 'official', reason: 'default unlocked rule', red: gameSide({ entries: [{ zone: 'step', oreType: 'energy', quantity: 1 }, { zone: 'peg', oreType: 'energy', quantity: 1 }] }), blue: gameSide() })
   });
-  assert(unUnlocked.game.redFinalScore === 0, 'locked step and peg must score zero');
+  assert(defaultUnlocked.game.redFinalScore === 350, 'default unlocked step and peg must score 350');
+  assert(defaultUnlocked.game.red.entries.find((entry) => entry.zone === 'step').appliedMultiplier === 1.5 && defaultUnlocked.game.red.entries.find((entry) => entry.zone === 'peg').appliedMultiplier === 2, 'default unlocked multipliers mismatch');
 
   const visualUnlock = await request(`/api/admin/matches/${tr02.dbId}/games/1`, {
     method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', resultStatus: 'official', reason: 'visual unlock rule', red: gameSide({ entries: [

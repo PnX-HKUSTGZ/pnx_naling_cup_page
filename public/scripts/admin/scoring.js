@@ -16,8 +16,8 @@
     zones: {
       simple: { label: '简单兑换区', multiplier: 0.5, simpleModeMultiplier: 0.5, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
       vision: { label: '视觉自动兑换区', multiplier: 1, simpleModeMultiplier: 1, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
-      step: { label: '台阶兑换区', multiplier: 1.5, simpleModeMultiplier: 1, requiresUnlock: true, ores: { golf: 15, sandbag: 30, energy: 50 } },
-      peg: { label: '插杆兑换区', multiplier: 2, simpleModeMultiplier: 1, requiresUnlock: true, ores: { golf: 0, sandbag: 0, energy: 50 } }
+      step: { label: '台阶兑换区', multiplier: 1.5, simpleModeMultiplier: 1, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
+      peg: { label: '插杆兑换区', multiplier: 2, simpleModeMultiplier: 1, requiresUnlock: false, ores: { golf: 0, sandbag: 0, energy: 50 } }
     },
     penalties: { yellowCardRatio: 0.3, redCardYellowThreshold: 3, maxWeightKg: 4, maxDimMm: 400 }
   };
@@ -48,7 +48,7 @@
         label: sourceZone.label || baseZone.label,
         multiplier: Math.max(0, numberValue(sourceZone.multiplier, baseZone.multiplier)),
         simpleModeMultiplier: Math.max(0, numberValue(sourceZone.simpleModeMultiplier, baseZone.simpleModeMultiplier)),
-        requiresUnlock: sourceZone.requiresUnlock === undefined ? baseZone.requiresUnlock : Boolean(sourceZone.requiresUnlock),
+        requiresUnlock: false,
         ores: {}
       };
       ORES.forEach(ore => {
@@ -108,7 +108,7 @@
     let html = '<div class="score-side-card ' + (red ? 'is-red' : 'is-blue') + '" data-side-card="' + side + '">' +
       '<div class="flex items-center justify-between gap-3 pb-2.5 border-b ' + border + '"><div class="flex items-center gap-2 min-w-0"><span class="px-2 py-0.5 rounded text-[11px] font-bold ' + (red ? 'bg-red-500/25 text-red-300 border border-red-400/40' : 'bg-blue-500/25 text-blue-300 border border-blue-400/40') + '">' + (red ? '红方' : '蓝方') + '</span>' + renderLogo(teamName, teamKey, teamLogo) + '<span class="font-bold text-white truncate">' + esc(teamName) + '</span></div><span class="admin-badge is-live" data-side-highest="' + side + '">最高等级：—</span></div>' +
       '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">简单兑换区</h4><label class="flex items-center gap-2 text-xs ' + label + ' cursor-pointer"><input type="checkbox" class="accent-[#409eff]" data-side-field="' + side + '.useSimple" ' + (saved.useSimple ? 'checked' : '') + ' />使用简单模式</label></div><div class="grid grid-cols-3 gap-2">' + renderSimpleRows(side, entries) + '</div><div class="text-[10.5px] text-[#fbbf24] mt-2 hidden" data-simple-notice="' + side + '">填入简单区数量后会自动勾选，并将降级台阶/插杆倍率。</div><div class="text-right text-xs mt-2 text-[#9bb2cd]">小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.simple">0</span></div></div>' +
-      '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">视觉自动兑换区</h4><span class="text-[10.5px] text-[#9bb2cd]" data-unlock-state="' + side + '">台阶/插杆未解锁</span></div><div class="admin-table-wrap"><table class="admin-table text-xs"><thead><tr><th>等级</th><th>等级倍率</th><th>高尔夫球</th><th>沙包</th><th>能量单元</th><th>小计</th></tr></thead><tbody>' + renderVisionRows(side, entries, levels) + '</tbody></table></div><div class="text-right text-xs mt-2 text-[#9bb2cd]">总小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.vision">0</span></div></div>';
+      '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">视觉自动兑换区</h4><span class="text-[10.5px] text-[#9bb2cd]" data-unlock-state="' + side + '">台阶/插杆默认解锁（常规倍率）</span></div><div class="admin-table-wrap"><table class="admin-table text-xs"><thead><tr><th>等级</th><th>等级倍率</th><th>高尔夫球</th><th>沙包</th><th>能量单元</th><th>小计</th></tr></thead><tbody>' + renderVisionRows(side, entries, levels) + '</tbody></table></div><div class="text-right text-xs mt-2 text-[#9bb2cd]">总小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.vision">0</span></div></div>';
     ['step', 'peg'].forEach(zone => {
       html += '<div class="mt-3 rounded-lg bg-black/20 border border-white/10 p-3"><div class="flex flex-wrap items-center justify-between gap-2 mb-2"><h4 class="text-xs font-bold text-white">' + esc(ZONE_LABELS[zone]) + '</h4><span class="admin-mono text-[#60a5fa] text-xs" data-effective-multiplier="' + side + '.' + zone + '">×0</span></div><div class="grid grid-cols-3 gap-2">' + renderZoneRows(side, zone, entries, config) + '</div><div class="text-right text-xs mt-2 text-[#9bb2cd]">小计 <span class="admin-mono font-bold text-white" data-zone-subtotal="' + side + '.' + zone + '">0</span></div></div>';
     });
@@ -166,10 +166,7 @@
       const zoneConfig = config.zones[zone];
       if (zone === 'simple') return useSimple ? zoneConfig.multiplier : 0;
       if (zone === 'vision') return zoneConfig.multiplier;
-      if (!zoneConfig.requiresUnlock) return zoneConfig.multiplier;
-      if (useSimple) return zoneConfig.simpleModeMultiplier;
-      if (visionUnlocked) return zoneConfig.multiplier;
-      return 0;
+      return useSimple ? zoneConfig.simpleModeMultiplier : zoneConfig.multiplier;
     };
     const zoneScores = { simple: 0, vision: 0, step: 0, peg: 0 };
     const normalizedEntries = [];
@@ -315,7 +312,7 @@
       }
       if (notice) notice.classList.toggle('hidden', !(calc.useSimple && hasSimpleQuantity));
       const unlock = modalBody.querySelector('[data-unlock-state="' + side + '"]');
-      if (unlock) unlock.textContent = calc.useSimple ? '台阶/插杆已解锁（简单模式降级倍率）' : calc.visionUnlocked ? '台阶/插杆已解锁（视觉倍率）' : '台阶/插杆未解锁';
+      if (unlock) unlock.textContent = calc.useSimple ? '台阶/插杆（简单模式倍率）' : '台阶/插杆默认解锁（常规倍率）';
       ['simple', 'vision', 'step', 'peg'].forEach(zone => {
         const subtotal = modalBody.querySelector('[data-zone-subtotal="' + side + '.' + zone + '"]');
         if (subtotal) subtotal.textContent = String(calc.zoneScores[zone] || 0);

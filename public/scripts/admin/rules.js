@@ -100,7 +100,7 @@
             <table class="admin-table">
               <thead><tr>
                 <th>兑换区名称</th><th class="text-center">常规倍率</th><th class="text-center">简单模式倍率</th>
-                <th class="text-center">需要解锁</th><th class="text-center">高尔夫球基础分</th>
+                <th class="text-center">高尔夫球基础分</th>
                 <th class="text-center">沙包基础分</th><th class="text-center">能量单元基础分</th>
               </tr></thead>
               <tbody>
@@ -112,7 +112,6 @@
                       <td class="font-semibold text-white">${esc(z.label || ZONE_LABELS[zone])}</td>
                       <td><input class="admin-input admin-mono text-center" data-zone="${esc(zone)}" data-zone-field="multiplier" type="number" min="0" step="0.05" value="${esc(z.multiplier ?? 0)}" /></td>
                       <td><input class="admin-input admin-mono text-center" data-zone="${esc(zone)}" data-zone-field="simpleModeMultiplier" type="number" min="0" step="0.05" value="${esc(z.simpleModeMultiplier ?? 0)}" /></td>
-                      <td class="text-center"><input type="checkbox" class="accent-[#409eff]" data-zone="${esc(zone)}" data-zone-field="requiresUnlock" ${z.requiresUnlock ? 'checked' : ''} /></td>
                       <td><input class="admin-input admin-mono text-center" data-zone="${esc(zone)}" data-ore="golf" type="number" min="0" step="1" value="${esc(ores.golf ?? 0)}" /></td>
                       <td><input class="admin-input admin-mono text-center" data-zone="${esc(zone)}" data-ore="sandbag" type="number" min="0" step="1" value="${esc(ores.sandbag ?? 0)}" /></td>
                       <td><input class="admin-input admin-mono text-center" data-zone="${esc(zone)}" data-ore="energy" type="number" min="0" step="1" value="${esc(ores.energy ?? 0)}" /></td>
@@ -166,7 +165,7 @@
         label: existing.label || ZONE_LABELS[zone],
         multiplier: readNumber(`[data-zone="${zone}"][data-zone-field="multiplier"]`, Number(existing.multiplier || 0)),
         simpleModeMultiplier: readNumber(`[data-zone="${zone}"][data-zone-field="simpleModeMultiplier"]`, Number(existing.simpleModeMultiplier || 0)),
-        requiresUnlock: Boolean(container.querySelector(`[data-zone="${zone}"][data-zone-field="requiresUnlock"]`)?.checked),
+        requiresUnlock: false,
         ores: {
           golf: readNumber(`[data-zone="${zone}"][data-ore="golf"]`, Number(existing.ores?.golf || 0)),
           sandbag: readNumber(`[data-zone="${zone}"][data-ore="sandbag"]`, Number(existing.ores?.sandbag || 0)),

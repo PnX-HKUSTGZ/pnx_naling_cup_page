@@ -123,8 +123,8 @@ export function defaultScoringConfig() {
     zones: {
       simple: { label: '简单兑换区', multiplier: 0.5, simpleModeMultiplier: 0.5, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
       vision: { label: '视觉自动兑换区', multiplier: 1.0, simpleModeMultiplier: 1.0, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
-      step:   { label: '台阶兑换区', multiplier: 1.5, simpleModeMultiplier: 1.0, requiresUnlock: true,  ores: { golf: 15, sandbag: 30, energy: 50 } },
-      peg:    { label: '插杆兑换区', multiplier: 2.0, simpleModeMultiplier: 1.0, requiresUnlock: true,  ores: { golf: 0,  sandbag: 0,  energy: 50 } }
+      step:   { label: '台阶兑换区', multiplier: 1.5, simpleModeMultiplier: 1.0, requiresUnlock: false, ores: { golf: 15, sandbag: 30, energy: 50 } },
+      peg:    { label: '插杆兑换区', multiplier: 2.0, simpleModeMultiplier: 1.0, requiresUnlock: false, ores: { golf: 0,  sandbag: 0,  energy: 50 } }
     },
     penalties: {
       yellowCardRatio: 0.3,
@@ -155,7 +155,7 @@ export function normalizeScoringConfig(raw) {
       label: typeof z.label === 'string' && z.label.trim() ? z.label.trim() : def.label,
       multiplier: z.multiplier !== undefined ? nonNeg(z.multiplier, def.multiplier) : def.multiplier,
       simpleModeMultiplier: z.simpleModeMultiplier !== undefined ? nonNeg(z.simpleModeMultiplier, def.simpleModeMultiplier) : def.simpleModeMultiplier,
-      requiresUnlock: z.requiresUnlock !== undefined ? Boolean(z.requiresUnlock) : def.requiresUnlock,
+      requiresUnlock: false,
       ores
     };
   }
@@ -224,10 +224,7 @@ export function computeGameSide(sideInput, levels, scoringConfig) {
     const zCfg = cfg.zones[zone];
     if (zone === 'simple') return useSimple ? zCfg.multiplier : 0;
     if (zone === 'vision') return zCfg.multiplier;
-    if (!zCfg.requiresUnlock) return zCfg.multiplier;
-    if (useSimple) return zCfg.simpleModeMultiplier;
-    if (visionUnlocked) return zCfg.multiplier;
-    return 0;
+    return useSimple ? zCfg.simpleModeMultiplier : zCfg.multiplier;
   };
 
   const normalizedEntries = [];

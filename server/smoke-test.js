@@ -252,6 +252,30 @@ try {
   assert(summarizeStandings(trainingIsolationBefore) === summarizeStandings(trainingIsolationAfter), 'TRAINING match_game affected standings');
   assert(JSON.stringify(trainingIsolationBefore.TEAM_STATS) === JSON.stringify(trainingIsolationAfter.TEAM_STATS), 'TRAINING match_game affected 18 team stats');
 
+  // 1.5 未指定双方的比赛禁止登记成绩或开赛
+  const unassignedSwiss = swissMatches.find((m) => m.id === 'R1-M1');
+  const rejectUnassignedGame = await rawRequest(`/api/admin/matches/${unassignedSwiss.dbId}/games/1`, {
+    method: 'PUT', headers: jsonHeaders(token), body: JSON.stringify({ status: 'finished', red: gameSide(), blue: gameSide() })
+  });
+  assert(rejectUnassignedGame.response.status === 400, 'unassigned match must reject game scoring');
+  const rejectUnassignedResult = await rawRequest(`/api/admin/matches/${unassignedSwiss.dbId}/result`, {
+    method: 'POST', headers: jsonHeaders(token), body: JSON.stringify({ redScore: 1, blueScore: 0, status: 'finished', resultStatus: 'official' })
+  });
+  assert(rejectUnassignedResult.response.status === 400, 'unassigned match must reject direct result');
+  const rejectUnassignedLive = await rawRequest(`/api/admin/matches/${unassignedSwiss.dbId}/status`, {
+    method: 'PATCH', headers: jsonHeaders(token), body: JSON.stringify({ status: 'live' })
+  });
+  assert(rejectUnassignedLive.response.status === 400, 'unassigned match must reject live status');
+  const firstTeamId = snapshot.TEAMS[0].dbId;
+  const rejectSameTeamsPatch = await rawRequest(`/api/admin/matches/${unassignedSwiss.dbId}`, {
+    method: 'PATCH', headers: jsonHeaders(token), body: JSON.stringify({ redTeamId: firstTeamId, blueTeamId: firstTeamId })
+  });
+  assert(rejectSameTeamsPatch.response.status === 400, 'match PATCH must reject identical red/blue teams');
+  const rejectSameTeamsCreate = await rawRequest('/api/admin/matches', {
+    method: 'POST', headers: jsonHeaders(token), body: JSON.stringify({ eventId, stageCode: 'SWISS', matchCode: 'DUP-TEST', redTeamId: firstTeamId, blueTeamId: firstTeamId })
+  });
+  assert(rejectSameTeamsCreate.response.status === 400, 'match POST must reject identical red/blue teams');
+
   // 2. 生成瑞士轮 R1 对阵 + 轮空
   const r1Gen = await request(`/api/admin/events/${eventId}/generate-swiss-round`, {
     method: 'POST',

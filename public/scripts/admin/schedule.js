@@ -107,11 +107,30 @@
       `
     });
 
+    const meRed = body.querySelector('#me-red');
+    const meBlue = body.querySelector('#me-blue');
+    const syncModalDisables = () => {
+      const redVal = meRed ? meRed.value : '';
+      const blueVal = meBlue ? meBlue.value : '';
+      if (meRed) meRed.querySelectorAll('option').forEach(opt => { opt.disabled = Boolean(opt.value && opt.value === blueVal); });
+      if (meBlue) meBlue.querySelectorAll('option').forEach(opt => { opt.disabled = Boolean(opt.value && opt.value === redVal); });
+    };
+    syncModalDisables();
+    meRed?.addEventListener('change', syncModalDisables);
+    meBlue?.addEventListener('change', syncModalDisables);
+
     body.querySelector('#me-cancel')?.addEventListener('click', window.AdminApp.closeModal);
     body.querySelector('#match-edit-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = body.querySelector('#me-error');
       errEl.classList.add('hidden');
+      const redTeamId = body.querySelector('#me-red').value ? Number(body.querySelector('#me-red').value) : null;
+      const blueTeamId = body.querySelector('#me-blue').value ? Number(body.querySelector('#me-blue').value) : null;
+      if (redTeamId && blueTeamId && redTeamId === blueTeamId) {
+        errEl.textContent = '红方和蓝方不能选择同一支队伍';
+        errEl.classList.remove('hidden');
+        return;
+      }
       const payload = {
         eventId: ctx.eventId,
         matchCode: body.querySelector('#me-code').value.trim(),
@@ -122,8 +141,8 @@
         roundNo: Number(body.querySelector('#me-round').value || 1),
         matchNo: Number(body.querySelector('#me-no').value || 1),
         bracketNodeId: body.querySelector('#me-node').value.trim() || null,
-        redTeamId: body.querySelector('#me-red').value ? Number(body.querySelector('#me-red').value) : null,
-        blueTeamId: body.querySelector('#me-blue').value ? Number(body.querySelector('#me-blue').value) : null,
+        redTeamId,
+        blueTeamId,
         redPlaceholder: body.querySelector('#me-red-ph').value.trim() || null,
         bluePlaceholder: body.querySelector('#me-blue-ph').value.trim() || null
       };
@@ -213,10 +232,10 @@
               </thead>
               <tbody>
                 ${matches.map(m => {
-                  const inlineTeamSelect = (side, selectedId) => `
-                      <select class="admin-select admin-inline-team" data-inline-match="${esc(m.dbId)}" data-inline-side="${side}" style="min-width:128px;min-height:28px;padding:3px 6px;font-size:12px;">
+                  const inlineTeamSelect = (side, selectedId, otherId) => `
+                      <select class="admin-select admin-inline-team" data-inline-match="${esc(m.dbId)}" data-inline-side="${side}" data-prev="${esc(selectedId || '')}" style="min-width:128px;min-height:28px;padding:3px 6px;font-size:12px;">
                         <option value="">待定 (TBD)</option>
-                        ${teams.map(t => `<option value="${esc(t.id)}" ${Number(selectedId) === Number(t.id) ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
+                        ${teams.map(t => `<option value="${esc(t.id)}" ${Number(selectedId) === Number(t.id) ? 'selected' : ''} ${otherId && Number(otherId) === Number(t.id) ? 'disabled' : ''}>${esc(t.name)}</option>`).join('')}
                       </select>
                     `;
                   return `
@@ -225,8 +244,8 @@
                     <td class="text-xs font-semibold">${esc(m.stageCode)} · R${esc(m.roundNo)}</td>
                     <td class="admin-mono text-xs text-[#b8cce3]">${esc(m.dateKey)} ${esc(m.timeSlot || '')}</td>
                     <td class="admin-mono text-xs text-[#60a5fa]">${esc(m.bracketNodeId || '-')}</td>
-                    <td>${inlineTeamSelect('red', m.redTeamDbId)}</td>
-                    <td>${inlineTeamSelect('blue', m.blueTeamDbId)}</td>
+                    <td>${inlineTeamSelect('red', m.redTeamDbId, m.blueTeamDbId)}</td>
+                    <td>${inlineTeamSelect('blue', m.blueTeamDbId, m.redTeamDbId)}</td>
                     <td class="text-xs text-[#9bb2cd]">${esc(m.boFormat)}</td>
                     <td class="text-right whitespace-nowrap">
                       <button type="button" class="admin-btn admin-btn--sm" data-edit-match="${esc(m.dbId)}">编辑</button>
@@ -265,11 +284,25 @@
         sel.addEventListener('change', async () => {
           const matchDbId = Number(sel.dataset.inlineMatch);
           const side = sel.dataset.inlineSide;
+          const otherSide = side === 'red' ? 'blue' : 'red';
+          const otherSel = container.querySelector(`.admin-inline-team[data-inline-match="${matchDbId}"][data-inline-side="${otherSide}"]`);
           const teamId = sel.value ? Number(sel.value) : null;
+          const otherId = otherSel && otherSel.value ? Number(otherSel.value) : null;
+          if (teamId && otherId && teamId === otherId) {
+            window.AdminApp.toast('红方和蓝方不能选择同一支队伍', 'error');
+            sel.value = sel.dataset.prev || '';
+            return;
+          }
           const payload = side === 'red' ? { redTeamId: teamId } : { blueTeamId: teamId };
           sel.disabled = true;
           try {
             await api.updateMatch(matchDbId, payload);
+            sel.dataset.prev = sel.value;
+            if (otherSel) {
+              otherSel.querySelectorAll('option').forEach(opt => {
+                opt.disabled = Boolean(opt.value && sel.value && opt.value === sel.value);
+              });
+            }
             window.AdminApp.toast(`已手动更新${side === 'red' ? '红方' : '蓝方'}队伍`, 'success');
           } catch (err) {
             window.AdminApp.toast(`更新队伍失败：${err.message}`, 'error');
